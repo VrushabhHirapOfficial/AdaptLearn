@@ -1,0 +1,116 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    :root {
+        --background: 0 0% 94.5%;
+        /* #F1F1F1 */
+        --foreground: 240 10% 12.9%;
+        /* #1E1E24 */
+        --card: 0 0% 100%;
+        /* #FFFFFF */
+        --card-foreground: 240 10% 12.9%;
+        --popover: 0 0% 100%;
+        --popover-foreground: 240 10% 12.9%;
+        --primary: 240 5.9% 10%;
+        --primary-foreground: 0 0% 98%;
+        --secondary: 240 4.8% 95.9%;
+        --secondary-foreground: 240 5.9% 10%;
+        --muted: 240 4.8% 95.9%;
+        --muted-foreground: 240 5% 44%;
+        /* #6B6B75 - Adjusted to match spec roughly or keep variable */
+        --accent: 240 4.8% 95.9%;
+        --accent-foreground: 240 5.9% 10%;
+        --destructive: 0 84.2% 60.2%;
+        --destructive-foreground: 0 0% 98%;
+        --border: 240 5.9% 90%;
+        --input: 240 5.9% 90%;
+        --ring: 240 10% 3.9%;
+        --radius: 0.5rem;
+        --cursor-glow: 0 0 0;
+        /* Fallback */
+    }
+
+    /* Glass colors for Light Mode */
+    --glass-bg: 0 0% 100%;
+    --glass-border: 0 0% 0%;
+    --glass-text: 240 10% 13%;
+    --glass-text-muted: 240 4% 45%;
+}
+
+.dark {
+    --background: 222 30% 6%;
+    --foreground: 220 20% 95%;
+
+    --primary: 220 20% 95%;
+    --primary-foreground: 222 30% 6%;
+
+    --secondary: 222 20% 10%;
+    --secondary-foreground: 220 20% 95%;
+
+    --muted: 222 20% 10%;
+    --muted-foreground: 220 10% 65%;
+
+    --accent: 222 20% 10%;
+    --accent-foreground: 220 20% 95%;
+
+    --card: 222 25% 8%;
+    --card-foreground: 220 20% 95%;
+
+    --popover: 222 25% 8%;
+    --popover-foreground: 220 20% 95%;
+    --border: 222 15% 18%;
+
+    /* Glass colors */
+    --glass-bg: 0 0% 100%;
+    --glass-border: 0 0% 100%;
+    --glass-text: 220 20% 95%;
+    --glass-text-muted: 220 10% 55%;
+}
+
+
+@layer base {
+    * {
+        @apply border-black/10 dark:border-white/10;
+        transition-property: color, background-color, border-color, stroke, fill;
+        transition-duration: 700ms;
+        transition-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
+        /* Custom smooth ease */
+    }
+
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        @apply bg-background text-foreground;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    .custom-scrollbar::-webkit-scrollbar {
+        width: 4px;
+    }
+
+    .custom-scrollbar::-webkit-scrollbar-track {
+        @apply bg-transparent;
+    }
+
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+        background-color: hsl(var(--border) / 0.5);
+        border-radius: 10px;
+    }
+
+    /* Hide scrollbar for Chrome, Safari and Opera */
+    .no-scrollbar::-webkit-scrollbar {
+        display: none;
+    }
+
+    /* Hide scrollbar for IE, Edge and Firefox */
+    .no-scrollbar {
+        -ms-overflow-style: none;
+        /* IE and Edge */
+        scrollbar-width: none;
+        /* Firefox */
+    }
+}
