@@ -151,7 +151,7 @@ export default function Revision() {
                   if (onlyChapters) return;
 
                   // 2. Fetch Transcript
-                  const transcriptRes = await fetch(`http://localhost:3000/transcript?videoId=${videoId}`);
+                  const transcriptRes = await fetch(`http://127.0.0.1:3000/transcript?videoId=${videoId}`);
                   if (!transcriptRes.ok) {
                         throw new Error("Could not fetch video transcript.");
                   }
@@ -212,7 +212,7 @@ export default function Revision() {
 
             try {
                   // 1. Fetch Transcript for the Chapter
-                  const transcriptRes = await fetch(`http://localhost:3000/transcript?videoId=${videoId}`);
+                  const transcriptRes = await fetch(`http://127.0.0.1:3000/transcript?videoId=${videoId}`);
                   if (!transcriptRes.ok) throw new Error("Could not fetch transcript.");
                   const transcriptData = await transcriptRes.json();
 

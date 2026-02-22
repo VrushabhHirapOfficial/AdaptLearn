@@ -246,42 +246,48 @@ export async function generateNotesFromTranscript(transcriptItems, videoTitle = 
         .slice(0, 10000);
 
     const prompt = `
-You are an expert educator and academic note-taker. Based on the following video transcript, create professional, well-structured lecture notes.
+You are an expert educator and academic note-taker. Based on the following video transcript, create professional, comprehensive, and exhaustive lecture notes.
 
 Video Title: "${videoTitle}"
 
 Transcript:
 ${fullText}
 
-Generate detailed lecture notes in the following markdown format:
+Generate a "whole text of notes" that acts as a definitive study guide for this video. Use the following detailed markdown format:
 
-# 📖 Lecture Notes: ${videoTitle}
+# 📘 Comprehensive Study Guide: ${videoTitle}
 
 ## 🎯 Executive Summary
-A professional 2-3 sentence summary of the core objective and coverage of this lecture.
+Provide a thorough 3-4 sentence overview of the core mission, target audience, and key learning outcomes of this lecture.
 
-## 🧠 Key Concepts & Technical Deep-Dive
-List and explain each major technical concept covered. Use hierarchical bullet points for detailed explanations. Include technical examples where relevant.
+## 🔑 Core Pillars & Theoretical Framework
+Identify the foundational concepts or "pillars" discussed in the video. For each, provide a deep-dive explanation with clear sub-points.
 
-## 📌 Critical Insights & Best Practices
-Highlight the most important professional takeaways, common pitfalls discussed, and industry best practices mentioned in the video.
+## 🧠 Detailed Technical Breakdown
+Go through the lecture chronologically or logically. Document every major point, explanation, and example provided. Use hierarchical bullet points (up to 3 levels deep if needed).
 
-## 📝 Technical Glossary
-List key technical terms and industry jargon introduced in the video with precise, clear definitions.
+## 📊 Key Highlights & Comparison Tables (if applicable)
+If the video compares techniques or tools, create a table or list highlighting the pros/cons.
 
-## 📋 Concluding Summary
-A concise, professional paragraph summarizing the entire lecture.
+## 📌 Critical Insights & Expert Best Practices
+What are the "pro tips" mentioned? What common mistakes should be avoided? Highlight these with specific attention.
 
-## 🚀 Recommended Practice & Exploration
-Specific action items or practice exercises for the learner to solidify their understanding.
+## 📝 Comprehensive Technical Glossary
+An exhaustive list of all technical terms, libraries, or methodologies mentioned, with simplified yet professional definitions.
+
+## 📋 Summary & Synthesis
+A multi-paragraph synthesis of how these concepts interconnect and their importance in the broader field.
+
+## 🚀 Recommended Implementation & Next Steps
+Based on the video content, suggest 3-5 specific project ideas or exercises the student should perform to master the material.
 
 Rules:
 - DO NOT mention AI, Gemini, or being an AI model.
 - Use a professional, authoritative, and educational tone.
-- Be thorough and capture the technical essence of the video.
-- Include specific examples or code snippets mentioned in the transcript.
-- Format with proper markdown headings, sub-headings, bullets, and bold text for maximum readability.
-- The outcome should look like they were written by a human subject matter expert.
+- Captured EVERY technical detail from the transcript.
+- Include specific code snippets or commands EXPLICITLY as mentioned in the text.
+- Format for maximum readability with headings, sub-headings, emoji indicators, and bold text.
+- The outcome must feel like a definitive "textbook" chapter on the subject.
 `.trim();
 
     try {

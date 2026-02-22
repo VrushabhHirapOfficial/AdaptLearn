@@ -54,6 +54,7 @@ export default function CourseDetail() {
       const [aiNotes, setAiNotes] = useState('');
       const [generatingNotes, setGeneratingNotes] = useState(false);
       const [notesGenerated, setNotesGenerated] = useState(false);
+      const [videoTitle, setVideoTitle] = useState(course.title);
       const [transcriptData, setTranscriptData] = useState(null);
       const [loadingTranscript, setLoadingTranscript] = useState(false);
       const [currentTime, setCurrentTime] = useState(0);
@@ -86,6 +87,8 @@ export default function CourseDetail() {
                         if (!res.ok) throw new Error("YouTube API Error");
                         const data = await res.json();
                         const description = data?.items?.[0]?.snippet?.description || '';
+                        const title = data?.items?.[0]?.snippet?.title || course.title;
+                        setVideoTitle(title);
                         const parsed = parseChapters(description);
                         const finalChapters = parsed.length > 0 ? parsed : generateFallbackChapters();
                         setVideoTopics(finalChapters);
@@ -168,7 +171,7 @@ export default function CourseDetail() {
 
                   const courseData = {
                         id: courseId,
-                        title: course.title,
+                        title: videoTitle,
                         category: course.category,
                         videoId: videoId,
                         lastAccessed: now,
@@ -219,7 +222,7 @@ export default function CourseDetail() {
                   // Log Activity
                   await push(ref(db, `${userPath}/activity`), {
                         action: 'Watching',
-                        detail: course.title,
+                        detail: videoTitle,
                         course: course.category,
                         time: now,
                         uid: currentUser.uid
@@ -229,6 +232,17 @@ export default function CourseDetail() {
                   hasTrackedStartRef.current = false;
             }
       };
+
+      // 3.5 Sync videoTitle back to Firebase if it changes (e.g. from Custom Course to real title)
+      useEffect(() => {
+            if (!currentUser || !courseId || videoTitle === 'Custom Course' || videoTitle === course.title) return;
+            const syncTitle = async () => {
+                  try {
+                        await update(ref(db, coursePath), { title: videoTitle });
+                  } catch (err) { console.error("Firebase Title Sync Error:", err); }
+            };
+            syncTitle();
+      }, [videoTitle, currentUser, courseId, coursePath]);
 
       // 4. Milestone & Time Sync (Unified)
       const updatePlaybackData = async (time) => {
@@ -346,7 +360,7 @@ export default function CourseDetail() {
 
                   await push(ref(db, `${userPath}/activity`), {
                         action: 'Mastered Course',
-                        detail: course.title,
+                        detail: videoTitle,
                         course: course.category,
                         time: ts,
                         uid: currentUser.uid
@@ -363,7 +377,7 @@ export default function CourseDetail() {
             const fetchTranscript = async () => {
                   setLoadingTranscript(true);
                   try {
-                        const response = await fetch(`http://localhost:3000/transcript?videoId=${videoId}`);
+                        const response = await fetch(`http://127.0.0.1:3000/transcript?videoId=${videoId}`);
                         const data = await response.json();
                         // Handle both old API format (array) and new ZeroOne API format ({videoId, transcript: [...]})
                         const transcriptItems = Array.isArray(data) ? data : (data.transcript || data);
@@ -378,10 +392,29 @@ export default function CourseDetail() {
             if (transcriptData?.length && !notesGenerated && !generatingNotes) handleGenerateNotes();
       }, [transcriptData]);
 
+      // 3.8 Transcript Auto-scroll (Fixing aggressive page scrolling)
+      const lastScrolledSegmentRef = useRef(null);
       useEffect(() => {
             if (activeTab === 'transcript' && transcriptData && transcriptContainerRef.current) {
-                  const active = transcriptContainerRef.current.querySelector('.active-segment');
-                  if (active) active.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  const container = transcriptContainerRef.current;
+                  const active = container.querySelector('.active-segment');
+
+                  if (active && active !== lastScrolledSegmentRef.current) {
+                        lastScrolledSegmentRef.current = active;
+
+                        // Use a custom scroll check to avoid window.scroll
+                        const containerRect = container.getBoundingClientRect();
+                        const activeRect = active.getBoundingClientRect();
+
+                        const isVisible = (
+                              activeRect.top >= containerRect.top &&
+                              activeRect.bottom <= containerRect.bottom
+                        );
+
+                        if (!isVisible) {
+                              active.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        }
+                  }
             }
       }, [currentTime, activeTab, transcriptData]);
 
@@ -396,7 +429,7 @@ export default function CourseDetail() {
             if (!transcriptData?.length) return;
             setGeneratingNotes(true);
             try {
-                  const res = await generateNotesFromTranscript(transcriptData, course.title);
+                  const res = await generateNotesFromTranscript(transcriptData, videoTitle);
                   setAiNotes(res);
                   setNotesGenerated(true);
             } catch (err) { console.error(err); }
@@ -413,16 +446,16 @@ export default function CourseDetail() {
                   const pdfWidth = pdf.internal.pageSize.getWidth();
                   const ratio = pdfWidth / canvas.width;
                   pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 10, pdfWidth, canvas.height * ratio);
-                  pdf.save(`${course.title.replace(/\s+/g, '_')}_Guide.pdf`);
+                  pdf.save(`${videoTitle.replace(/\s+/g, '_')}_Guide.pdf`);
             } catch (err) { console.error(err); }
             finally { setGeneratingNotes(false); }
       };
 
       const renderMarkdown = (text) => {
             return text.split('\n').map((line, i) => {
-                  if (line.startsWith('# ')) return <h1 key={i} className="text-xl font-bold mt-4 mb-2 text-slate-900">{line.slice(2)}</h1>;
-                  if (line.startsWith('## ')) return <h2 key={i} className="text-base font-bold mt-5 mb-2 text-primary border-b border-primary/20 pb-1">{line.slice(3)}</h2>;
-                  if (line.startsWith('### ')) return <h3 key={i} className="text-sm font-semibold mt-3 mb-1 text-slate-800">{line.slice(4)}</h3>;
+                  if (line.startsWith('# ')) return <h1 key={i} className="text-2xl font-bold mt-4 mb-4 text-slate-900 border-b-2 border-slate-100 pb-2">{line.slice(2)}</h1>;
+                  if (line.startsWith('## ')) return <h2 key={i} className="text-lg font-bold mt-6 mb-3 text-primary flex items-center gap-2">{line.slice(3)}</h2>;
+                  if (line.startsWith('### ')) return <h3 key={i} className="text-md font-semibold mt-4 mb-2 text-slate-800 underline underline-offset-4 decoration-slate-200">{line.slice(4)}</h3>;
                   if (line.startsWith('- ') || line.startsWith('* ')) {
                         const content = line.slice(2).replace(/\*\*(.+?)\*\*/g, '$1');
                         return <div key={i} className="flex gap-2 my-1"><span className="text-primary mt-1">•</span><span className="text-sm text-slate-600 leading-relaxed">{content}</span></div>;
@@ -503,7 +536,7 @@ export default function CourseDetail() {
                         throw new Error("No spoken dialogue found in this segment.");
                   }
 
-                  const notes = await generateChapterNotes(chapter.title, chapterTranscriptText, course.title);
+                  const notes = await generateChapterNotes(chapter.title, chapterTranscriptText, videoTitle);
 
                   // Optimistically update UI
                   setChapterNotes(prev => ({ ...prev, [chapter.id]: notes }));
@@ -626,7 +659,7 @@ export default function CourseDetail() {
 
                                     <div className="flex justify-between items-start gap-4">
                                           <div className="flex-1">
-                                                <h1 className="text-2xl font-bold text-foreground tracking-tight">{course.title}</h1>
+                                                <h1 className="text-2xl font-bold text-foreground tracking-tight">{videoTitle}</h1>
                                                 <p className="text-sm text-muted-foreground mt-1 max-w-2xl">{course.description || "In-depth video analysis and learning path."}</p>
                                           </div>
                                           <button onClick={() => setIsBookmarked(!isBookmarked)} className={`p-3 rounded-2xl border transition-all ${isBookmarked ? 'bg-amber-500/10 border-amber-500/30 text-amber-500' : 'bg-card border-border text-muted-foreground'}`}>
