@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import {
       BookOpen, Clock, Trophy, Target,
       Play, Calendar, AlertCircle, ChevronRight,
-      TrendingUp, Award, Zap, History, Layout
+      TrendingUp, Award, Zap, History, Layout, Brain
 } from 'lucide-react';
 import DashboardLayout from '../components/layout/DashboardLayout';
 import ProgressBar from '../components/ui/ProgressBar';

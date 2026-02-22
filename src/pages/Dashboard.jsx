@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     BookOpen, TrendingUp, History, AlertCircle, Target, BarChart3,
-    ChevronRight, Flame, BrainCircuit, Rocket, CheckCircle2, PlayCircle, GraduationCap, Clock, Youtube, Eye, ThumbsUp, MessageSquare, Zap
+    ChevronRight, Flame, BrainCircuit, Rocket, CheckCircle2, PlayCircle, GraduationCap, Clock, Youtube, Eye, ThumbsUp, MessageSquare, Zap, Trophy, Loader2
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ref, onValue } from 'firebase/database';
