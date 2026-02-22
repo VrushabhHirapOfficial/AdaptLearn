@@ -106,7 +106,7 @@ export default function PreVideoQuiz() {
 
     // ── Skip quiz → go to video ────────────────────────────────
     const skipToVideo = () => {
-        navigate(`/courses/${videoId}?video_id=${videoId}`);
+        navigate(`/courses/${videoId}?video_id=${videoId}&title=${encodeURIComponent(videoTitle)}`);
     };
 
     // ── Start quiz for selected topics ────────────────────────
@@ -533,7 +533,7 @@ export default function PreVideoQuiz() {
                                     Retake
                                 </Button>
                                 <Button
-                                    onClick={() => navigate(`/courses/${videoId}?video_id=${videoId}`)}
+                                    onClick={() => navigate(`/courses/${videoId}?video_id=${videoId}&title=${encodeURIComponent(videoTitle)}`)}
                                     className="flex-1 rounded-2xl py-3 gap-2"
                                 >
                                     <PlayCircle size={18} />

@@ -16,7 +16,7 @@ const GEMINI_URL = GEMINI_API_KEY
     : null;
 
 // ─── Shared fetch helper ──────────────────────────────────────────────────────
-async function callGemini(prompt) {
+export async function callGemini(prompt) {
     if (!GEMINI_URL) throw new Error('No Gemini API key configured.');
 
     const res = await fetch(GEMINI_URL, {
