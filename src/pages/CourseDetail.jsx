@@ -365,10 +365,17 @@ export default function CourseDetail() {
                   try {
                         const response = await fetch(`http://localhost:3000/transcript?videoId=${videoId}`);
                         const data = await response.json();
-                        // Handle both old API format (array) and new ZeroOne API format ({videoId, transcript: [...]})
-                        const transcriptItems = Array.isArray(data) ? data : (data.transcript || data);
-                        setTranscriptData(transcriptItems);
-                  } catch (err) { console.error(err); }
+                        if (Array.isArray(data.transcript)) {
+                              setTranscriptData(data.transcript);
+                        } else if (Array.isArray(data)) {
+                              setTranscriptData(data);
+                        } else {
+                              setTranscriptData([]);
+                        }
+                  } catch (err) {
+                        console.error("Transcript fetch error:", err);
+                        setTranscriptData([]);
+                  }
                   finally { setLoadingTranscript(false); }
             };
             fetchTranscript();
@@ -659,7 +666,7 @@ export default function CourseDetail() {
                                           {activeTab === 'transcript' && (
                                                 <div className="space-y-2 h-[500px] overflow-y-auto pr-2 custom-scrollbar" ref={transcriptContainerRef}>
                                                       {loadingTranscript && <div className="flex flex-col items-center justify-center h-full gap-4 text-muted-foreground"><Loader2 className="animate-spin text-primary" size={32} /><p className="text-xs">Live transcription...</p></div>}
-                                                      {Array.isArray(transcriptData) ? transcriptData.map((item, idx) => {
+                                                      {Array.isArray(transcriptData) && transcriptData.map((item, idx) => {
                                                             const active = currentTime >= item.start && currentTime < (item.start + item.duration + 0.5);
                                                             return (
                                                                   <div key={idx} onClick={() => seekTo(item.start)} className={`p-3 rounded-2xl cursor-pointer transition-all border ${active ? 'active-segment border-primary/30 bg-primary/5' : 'border-transparent hover:bg-muted/30'}`}>
@@ -686,7 +693,7 @@ export default function CourseDetail() {
                                                             <span>Lecture Mastery</span>
                                                             <span className="text-primary">{completedChaptersState.size} / {videoTopics.length} Milestones</span>
                                                       </div>
-                                                      <ProgressBar value={(completedChaptersState.size / videoTopics.length) * 100} size="sm" gradient />
+                                                      <ProgressBar value={videoTopics.length > 0 ? (completedChaptersState.size / videoTopics.length) * 100 : 0} size="sm" gradient />
                                                       <div className="space-y-2 max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
                                                             {videoTopics.map((ch, idx) => {
                                                                   const done = completedChaptersState.has(ch.id);
