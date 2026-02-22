@@ -83,7 +83,7 @@ export default function Dashboard() {
                         <div className="relative z-10 space-y-4">
                             <p className="text-xs font-bold uppercase tracking-widest opacity-80">Personalized Learning Hub</p>
                             <h1 className="text-3xl lg:text-4xl font-bold max-w-md leading-tight">
-                                {lastCourse
+                                {lastCourse?.title
                                     ? `Ready to continue ${lastCourse.title.split(' ')[0]}?`
                                     : "Ready to start your first course today?"}
                             </h1>
