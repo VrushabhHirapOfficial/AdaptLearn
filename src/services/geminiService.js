@@ -28,7 +28,10 @@ export async function callGemini(prompt) {
         }),
     });
 
-    if (!res.ok) throw new Error(`Gemini API error ${res.status}: ${await res.text()}`);
+    if (!res.ok) {
+        if (res.status === 429) throw new Error('QUOTA_EXCEEDED: You have reached the Gemini API free limit. Please wait a minute and try again.');
+        throw new Error(`Gemini API error ${res.status}: ${await res.text()}`);
+    }
     const data = await res.json();
     return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
 }
@@ -97,11 +100,13 @@ function getTopicsFromTitle(title = '') {
 export async function generateQuizQuestions(topics, videoTitle = '') {
     const prompt = `
 You are an expert educator creating a pre-learning assessment quiz.
-Video: "${videoTitle}"
-Topics selected by student: ${topics.join(', ')}
+The student is about to watch the video: "${videoTitle}"
 
-Generate exactly 5 multiple-choice questions testing conceptual understanding of the above topics.
-Make questions SPECIFIC to the topic — not generic programming questions.
+The student claims they already know the concepts covered in these specific Video Chapters:
+${topics.map(t => `- ${t}`).join('\n')}
+
+Generate exactly 5 multiple-choice questions testing conceptual understanding of the EXACT topics covered in those specific chapters. 
+DO NOT explicitly mention the chapter names in the questions, just test the underlying concepts.
 
 Return ONLY a valid JSON array with exactly 5 objects. No markdown fences. Shape:
 [{"id":"q1","question":"...","options":["A","B","C","D"],"correct":0}]
@@ -109,7 +114,7 @@ Return ONLY a valid JSON array with exactly 5 objects. No markdown fences. Shape
 Rules:
 - "correct" is the 0-based index of the correct answer
 - Each question must have exactly 4 options
-- Questions must be directly about the given topics, not vague
+- Questions must be directly about the core concepts of the selected chapters, not vague generic programming questions
 - Vary difficulty across questions`.trim();
 
     try {
@@ -314,4 +319,109 @@ This video covers "${videoTitle}". Review the transcript tab for the full detail
 - Practice the concepts discussed
 - Take your own notes while re-watching
 `;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 4. CHAPTER-SPECIFIC NOTES GENERATION
+// ═══════════════════════════════════════════════════════════════════════════
+
+export async function generateChapterNotes(chapterTitle, transcriptText, videoTitle = '') {
+    const trimmed = transcriptText.slice(0, 15000); // Focus on the chapter's dialogue
+    const prompt = `
+You are a Subject Matter Expert and Educational Consultant. Your goal is to provide high-quality, comprehensive study notes for a specific chapter of a course.
+
+Course Name: "${videoTitle}"
+Chapter Focus: "${chapterTitle}"
+
+Context (Transcript of dialogue for this chapter):
+---
+${trimmed}
+---
+
+Task:
+Generate structured study notes for THIS CHAPTER ONLY. The notes should be professional, insightful, and clearly formatted.
+
+Structure Requirements:
+1. # 📓 ${chapterTitle} (as the main header)
+2. ## 🎯 Chapter Overview: A 1-2 sentence summary of what this chapter covers within the context of ${videoTitle}.
+3. ## 🧠 Core Concepts: Detailed breakdown of the main ideas, theories, or techniques discussed. Use bullet points and sub-bullets.
+4. ## 💡 Key Takeaways: The most important points a student must remember.
+5. ## 🛠️ Practical Application (if applicable): How to use these concepts in a real-world scenario or code.
+6. ## 📚 Glossary: Define any technical terms introduced in this segment.
+
+Formatting Rules:
+- Output ONLY the Markdown content.
+- Use bold text for emphasis on key terms.
+- Use code blocks for any technical commands or snippets mentioned.
+- Do NOT include introductory or concluding remarks like "Here are the notes...". Use an authoritative, educational tone.
+`.trim();
+
+    try {
+        const raw = await callGemini(prompt);
+        return raw;
+    } catch (err) {
+        console.warn('generateChapterNotes failed:', err.message);
+        return `### ${chapterTitle}\n\n*Sorry, we couldn't generate AI notes for this chapter at the moment. Please try again later.*`;
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 5. TOPIC-SPECIFIC GENERATION (LAZY LOADING)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Extract specific sub-topics/concepts from a chapter transcript.
+ */
+export async function extractTopicsFromChapter(transcriptText, chapterTitle = '') {
+    const trimmed = transcriptText.slice(0, 8000);
+    const prompt = `
+You are an expert educational curator. Given this transcript for a chapter titled "${chapterTitle}", identify the 3 to 5 most important specific sub-topics or concepts discussed.
+Return ONLY a valid JSON array of strings. Each string should be a short, professional topic name (2-5 words).
+Example: ["Memory Management in Python", "The Global Interpreter Lock", "Reference Counting"]
+Transcript:
+${trimmed}`.trim();
+
+    try {
+        const raw = await callGemini(prompt);
+        const topics = JSON.parse(raw.replace(/```json|```/gi, '').trim());
+        if (Array.isArray(topics) && topics.length > 0) return topics;
+        throw new Error('empty response');
+    } catch (err) {
+        console.warn('extractTopicsFromChapter failed:', err.message);
+        return ['Core Concept Overview', 'Technical Implementation', 'Key Professional Takeaways'];
+    }
+}
+
+/**
+ * Generate a short, focused note for a specific sub-topic.
+ */
+export async function generateTopicNote(courseTitle, chapterTitle, topicTitle, chapterTranscript) {
+    const trimmed = chapterTranscript.slice(0, 10000);
+    const prompt = `
+You are an expert educator. Generate a concise, high-impact study note for a specific topic within a larger lecture.
+
+Course: "${courseTitle}"
+Chapter: "${chapterTitle}"
+Specific Topic: "${topicTitle}"
+
+Context (Chapter Transcript):
+---
+${trimmed}
+---
+
+Task:
+Generate a 2-3 paragraph educational summary focusing EXCLUSIVELY on "${topicTitle}". 
+- Use Markdown formatting.
+- Include a "💡 Key Insight" section.
+- If the transcript mentions a specific example or code snippet related to this topic, include it.
+- Maintain a professional, academic tone.
+- Do NOT include any filler text like "Here is the note".
+`.trim();
+
+    try {
+        return await callGemini(prompt);
+    } catch (err) {
+        console.error('generateTopicNote error:', err);
+        return `*Failed to generate note for ${topicTitle}. Please try again.*`;
+    }
 }

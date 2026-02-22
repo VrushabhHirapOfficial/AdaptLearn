@@ -5,7 +5,7 @@ import { db } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
-      Play, Volume2, FileText, BookOpen,
+      Play, Volume2, FileText, BookOpen, SkipForward,
       ChevronRight, CheckCircle2, Circle, PlayCircle, StickyNote,
       ArrowLeft, Loader2, Brain, Clock, Download, Sparkles, RefreshCw, Zap
 } from 'lucide-react';
@@ -13,18 +13,12 @@ import DashboardLayout from '../components/layout/DashboardLayout';
 import ProgressBar from '../components/ui/ProgressBar';
 import { Button } from '../components/ui/Button';
 import { courses } from '../data/mockData';
-import { generateNotesFromTranscript } from '../services/geminiService';
+import { generateNotesFromTranscript, generateChapterNotes } from '../services/geminiService';
+import { parseChapters, generateFallbackChapters } from '../data/youtubeApi';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function timeToSeconds(str) {
-      const parts = str.split(':').map(Number);
-      if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-      if (parts.length === 2) return parts[0] * 60 + parts[1];
-      return 0;
-}
 
 function formatTime(secs) {
       const h = Math.floor(secs / 3600);
@@ -34,37 +28,16 @@ function formatTime(secs) {
       return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-function parseChapters(description) {
-      const lines = description.split('\n');
-      const chapters = [];
-      const TS_RE = /^[\s•\-–]*(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$/;
-      for (const rawLine of lines) {
-            const m = rawLine.match(TS_RE);
-            if (!m) continue;
-            const startTime = timeToSeconds(m[1]);
-            let title = m[2].trim().replace(/\s{2,}/g, ' ').replace(/[\s:,\-–]+$/, '').trim();
-            if (title.length > 1) {
-                  chapters.push({ id: `ch_${startTime}`, title, startTime });
-            }
-      }
-      return chapters.length >= 2 ? chapters : [];
-}
-
-function generateFallbackChapters() {
-      return [
-            { id: 'ch_0', title: 'Introduction', startTime: 0 },
-            { id: 'ch_300', title: 'Core Concepts', startTime: 300 },
-            { id: 'ch_900', title: 'Practical Examples', startTime: 900 },
-            { id: 'ch_1800', title: 'Advanced Topics', startTime: 1800 },
-            { id: 'ch_2700', title: 'Summary & Next Steps', startTime: 2700 },
-      ];
-}
-
 export default function CourseDetail() {
-      const { id: courseId } = useParams();
+      const { id: courseIdParam } = useParams();
       const [searchParams] = useSearchParams();
-      const videoId = searchParams.get('video_id');
-      const [activeTab, setActiveTab] = useState('transcript');
+      const videoId = searchParams.get('video_id') || courseIdParam;
+
+      // If playing an ad-hoc video via /courses/search, store its data under its videoId
+      const courseId = courseIdParam === 'search' ? videoId : courseIdParam;
+
+      const isRevisionMode = searchParams.get('mode') === 'revise';
+      const [activeTab, setActiveTab] = useState(isRevisionMode ? 'notes' : 'transcript');
       const { currentUser } = useAuth();
       const course = courses.find(c => c.id === courseId) || { id: courseId, title: searchParams.get('title') || 'Custom Course', category: 'General', color: 'from-primary to-blue-600' };
 
@@ -88,7 +61,15 @@ export default function CourseDetail() {
       const [playerActive, setPlayerActive] = useState(false);
       const [videoTopics, setVideoTopics] = useState([]);
       const [completedChaptersState, setCompletedChaptersState] = useState(new Set());
+      const [skippableChapters, setSkippableChapters] = useState({});
       const [resumeTime, setResumeTime] = useState(0);
+      const [showSkipPrompt, setShowSkipPrompt] = useState(false);
+      const [currentSkipChapter, setCurrentSkipChapter] = useState(null);
+      const promptedChaptersRef = useRef(new Set());
+      const [chapterNotes, setChapterNotes] = useState({});
+      const [generatingChapterId, setGeneratingChapterId] = useState(null);
+
+
 
       // Database Paths (Unified under courseId)
       const userPath = currentUser ? `users/${currentUser.uid}` : '';
@@ -100,7 +81,9 @@ export default function CourseDetail() {
             const YT_KEY = import.meta.env.VITE_YOUTUBE_API_KEY;
             const fetchChapters = async () => {
                   try {
+                        if (!YT_KEY) throw new Error("No YouTube API Key");
                         const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${videoId}&key=${YT_KEY}`);
+                        if (!res.ok) throw new Error("YouTube API Error");
                         const data = await res.json();
                         const description = data?.items?.[0]?.snippet?.description || '';
                         const parsed = parseChapters(description);
@@ -124,11 +107,31 @@ export default function CourseDetail() {
                   if (snapshot.exists()) {
                         const data = snapshot.val();
 
-                        // Load completed chapters
+                        // Load completed chapters and chapter notes
                         if (data.chapters) {
-                              const chapterIds = new Set(Object.keys(data.chapters));
+                              const chapterIds = new Set();
+                              const notesData = {};
+                              Object.entries(data.chapters).forEach(([chId, chData]) => {
+                                    if (chData.watched === true || chData.completedAt) {
+                                          chapterIds.add(chId);
+                                    }
+                                    if (chData.notes) {
+                                          notesData[chId] = chData.notes;
+                                    }
+                              });
                               completedChaptersRef.current = chapterIds;
                               setCompletedChaptersState(chapterIds);
+                              setChapterNotes(notesData);
+                        } else {
+                              setChapterNotes({});
+                        }
+
+                        // Load Skippable Chapters
+                        if (data.skippableChapters) {
+                              setSkippableChapters(data.skippableChapters);
+                        } else {
+                              // If there are no skippable chapters, reset state
+                              setSkippableChapters({});
                         }
 
                         // Load Resume Time (only if videoId matches)
@@ -154,6 +157,15 @@ export default function CourseDetail() {
                   const now = serverTimestamp();
 
                   // Update Unified Course Record
+                  const baseChaptersObj = {};
+                  videoTopicsRef.current.forEach(ch => {
+                        baseChaptersObj[ch.id] = {
+                              title: ch.title,
+                              startTime: ch.startTime,
+                              watched: false
+                        };
+                  });
+
                   const courseData = {
                         id: courseId,
                         title: course.title,
@@ -170,8 +182,15 @@ export default function CourseDetail() {
                   if (!courseSnap.exists()) {
                         courseData.progress = 0;
                         courseData.enrolledAt = now;
+                        courseData.chapters = baseChaptersObj;
                         await set(ref(db, coursePath), courseData);
                   } else {
+                        // Ensure chapters exist if previously missing
+                        const existingData = courseSnap.val();
+                        if (!existingData.chapters) {
+                              await update(ref(db, coursePath), { chapters: baseChaptersObj });
+                        }
+
                         await update(ref(db, coursePath), {
                               videoId,
                               lastAccessed: now,
@@ -239,6 +258,7 @@ export default function CourseDetail() {
                         try {
                               await update(ref(db, `${coursePath}/chapters/` + ch.id), {
                                     title: ch.title,
+                                    watched: true,
                                     completedAt: serverTimestamp(),
                                     startTime: ch.startTime,
                                     uid: currentUser.uid
@@ -424,6 +444,94 @@ export default function CourseDetail() {
             });
       };
 
+      const activeChapterIdx = videoTopics.findIndex((ch, idx) => {
+            return currentTime >= ch.startTime && (!videoTopics[idx + 1] || currentTime < videoTopics[idx + 1].startTime);
+      });
+      const activeChapter = activeChapterIdx !== -1 ? videoTopics[activeChapterIdx] : null;
+      const isCurrentChapterSkippable = activeChapter && skippableChapters[activeChapter.id];
+
+      // Auto-pause and prompt when entering a skippable chapter
+      useEffect(() => {
+            if (!activeChapter || !playerActive || !isCurrentChapterSkippable) return;
+
+            const chId = activeChapter.id;
+
+            // If we have already prompted the user for this chapter, do nothing
+            if (promptedChaptersRef.current.has(chId)) return;
+
+            // Check if we are at the beginning of the chapter (within the first 3 seconds)
+            // This prevents the prompt from appearing if the user just randomly scrubbed into the middle
+            const timeIntoChapter = currentTime - activeChapter.startTime;
+            if (timeIntoChapter >= 0 && timeIntoChapter <= 3) {
+                  promptedChaptersRef.current.add(chId);
+
+                  // Pause the video
+                  if (playerRef.current?.pauseVideo) {
+                        playerRef.current.pauseVideo();
+                  }
+
+                  setCurrentSkipChapter(activeChapter);
+                  setShowSkipPrompt(true);
+            }
+      }, [currentTime, activeChapter, playerActive, isCurrentChapterSkippable]);
+
+      const handleSkipSection = () => {
+            const nextChapter = videoTopics[activeChapterIdx + 1];
+            setShowSkipPrompt(false);
+            if (nextChapter && playerRef.current?.seekTo) {
+                  // Add 1 second to ensure it crosses the threshold robustly
+                  playerRef.current.seekTo(nextChapter.startTime + 1, true);
+                  if (playerRef.current?.playVideo) {
+                        playerRef.current.playVideo();
+                  }
+            }
+      };
+
+      const handleKeepWatching = () => {
+            setShowSkipPrompt(false);
+            if (playerRef.current?.playVideo) {
+                  playerRef.current.playVideo();
+            }
+      };
+
+      const handleGenerateChapterNotes = async (chapter, nextChapter) => {
+            if (!transcriptData?.length) return;
+            setGeneratingChapterId(chapter.id);
+            try {
+                  // Filter transcript data for this specific chapter
+                  const chapterTranscriptData = transcriptData.filter(t => {
+                        const transcriptStartTime = t.offset;
+                        return transcriptStartTime >= chapter.startTime && (!nextChapter || transcriptStartTime < nextChapter.startTime);
+                  });
+
+                  const chapterTranscriptText = chapterTranscriptData.map(t => t.text).join(' ');
+
+                  if (!chapterTranscriptText.trim()) {
+                        throw new Error("No spoken dialogue found in this segment.");
+                  }
+
+                  const notes = await generateChapterNotes(chapter.title, chapterTranscriptText, course.title);
+
+                  // Optimistically update UI
+                  setChapterNotes(prev => ({ ...prev, [chapter.id]: notes }));
+
+                  // Save to Firebase
+                  if (currentUser) {
+                        await update(ref(db, `${coursePath}/chapters/${chapter.id}`), {
+                              notes: notes,
+                              title: chapter.title,
+                              startTime: chapter.startTime,
+                              uid: currentUser.uid
+                        });
+                  }
+            } catch (err) {
+                  console.error("Failed to generate chapter notes:", err);
+                  alert(`Could not generate notes: ${err.message}`);
+            } finally {
+                  setGeneratingChapterId(null);
+            }
+      };
+
       return (
             <DashboardLayout>
                   <div className="space-y-6">
@@ -457,7 +565,70 @@ export default function CourseDetail() {
                                                       </div>
                                                 </button>
                                           )}
-                                          <div id="youtube-player" className={`w-full h-full ${playerActive ? 'block' : 'hidden'}`} />
+                                          <div id="youtube-player" className={`w-full h-full z-0 ${playerActive ? 'block' : 'hidden'}`} />
+                                          <AnimatePresence>
+                                                {playerActive && showSkipPrompt && currentSkipChapter && (
+                                                      <motion.div
+                                                            initial={{ opacity: 0, scale: 0.95 }}
+                                                            animate={{ opacity: 1, scale: 1 }}
+                                                            exit={{ opacity: 0, scale: 0.95 }}
+                                                            className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/80 backdrop-blur-sm p-6"
+                                                      >
+                                                            <div className="bg-card text-card-foreground border border-border/50 shadow-2xl rounded-3xl p-8 max-w-lg w-full text-center space-y-6">
+                                                                  <div className="mx-auto w-16 h-16 bg-emerald-500/10 rounded-full flex items-center justify-center mb-4">
+                                                                        <Zap size={32} className="text-emerald-500" />
+                                                                  </div>
+                                                                  <h2 className="text-2xl font-bold tracking-tight">You already know this!</h2>
+                                                                  <p className="text-muted-foreground">
+                                                                        You demonstrated proficiency in the <strong className="text-foreground">{currentSkipChapter.title}</strong> topic during the pre-quiz. Wait to watch it again, or skip it to save time?
+                                                                  </p>
+                                                                  <div className="flex gap-3 pt-4">
+                                                                        <Button
+                                                                              variant="outline"
+                                                                              className="flex-1 py-6 rounded-2xl h-auto"
+                                                                              onClick={(e) => {
+                                                                                    e.stopPropagation();
+                                                                                    handleKeepWatching();
+                                                                              }}
+                                                                        >
+                                                                              Keep Watching
+                                                                        </Button>
+                                                                        <Button
+                                                                              className="flex-1 py-6 rounded-2xl h-auto bg-emerald-500 hover:bg-emerald-600 text-white border-0 shadow-lg shadow-emerald-500/30 gap-2"
+                                                                              onClick={(e) => {
+                                                                                    e.stopPropagation();
+                                                                                    handleSkipSection();
+                                                                              }}
+                                                                        >
+                                                                              <SkipForward size={18} />
+                                                                              Skip Section
+                                                                        </Button>
+                                                                  </div>
+                                                            </div>
+                                                      </motion.div>
+                                                )}
+
+                                                {/* Passive skip button that remains if they dismiss the prompt but are still in a skippable chapter */}
+                                                {playerActive && isCurrentChapterSkippable && !showSkipPrompt && (
+                                                      <motion.div
+                                                            initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                                                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                                                            exit={{ opacity: 0, scale: 0.9, y: 20 }}
+                                                            className="absolute bottom-20 right-6 z-40 pointer-events-auto"
+                                                      >
+                                                            <button
+                                                                  onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleSkipSection();
+                                                                  }}
+                                                                  className="flex items-center gap-2 bg-black/60 backdrop-blur-md hover:bg-black/80 text-white px-4 py-2 rounded-full shadow-lg border border-white/10 text-sm font-medium transition-all"
+                                                            >
+                                                                  <SkipForward size={14} />
+                                                                  Skip this part
+                                                            </button>
+                                                      </motion.div>
+                                                )}
+                                          </AnimatePresence>
                                     </motion.div>
 
                                     <div className="flex justify-between items-start gap-4">
@@ -505,7 +676,14 @@ export default function CourseDetail() {
                                                                         </div>
                                                                   </div>
                                                             );
-                                                      })}
+                                                      }) : (
+                                                            !loadingTranscript && transcriptData?.error && (
+                                                                  <div className="p-4 text-center text-red-500 text-sm">
+                                                                        <p>Error loading transcript:</p>
+                                                                        <p>{transcriptData.error}</p>
+                                                                  </div>
+                                                            )
+                                                      )}
                                                 </div>
                                           )}
 
@@ -520,20 +698,44 @@ export default function CourseDetail() {
                                                             {videoTopics.map((ch, idx) => {
                                                                   const done = completedChaptersState.has(ch.id);
                                                                   const active = currentTime >= ch.startTime && (!videoTopics[idx + 1] || currentTime < videoTopics[idx + 1].startTime);
+                                                                  const isGenerating = generatingChapterId === ch.id;
+                                                                  const hasNotes = !!chapterNotes[ch.id];
+
                                                                   return (
-                                                                        <button key={ch.id} onClick={() => seekTo(ch.startTime)} className={`w-full flex items-center gap-4 p-3 rounded-2xl text-left border ${active ? 'bg-primary/5 border-primary/20' : 'bg-card border-transparent hover:bg-muted/30'}`}>
-                                                                              <div className="relative shrink-0 w-20 h-11 rounded-xl overflow-hidden bg-muted">
+                                                                        <div key={ch.id} className={`w-full flex justify-between items-start gap-4 p-3 rounded-2xl text-left border transition-all ${active ? 'bg-primary/5 border-primary/20' : 'bg-card border-border hover:bg-muted/30'}`}>
+                                                                              <button onClick={() => seekTo(ch.startTime)} className="relative shrink-0 w-20 h-11 rounded-xl overflow-hidden bg-muted">
                                                                                     <img src={`https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`} className="w-full h-full object-cover opacity-60" alt="th" />
                                                                                     <div className="absolute inset-0 flex items-center justify-center bg-black/10"><Play size={10} className="text-white fill-white" /></div>
+                                                                              </button>
+
+                                                                              <div className="flex-1 min-w-0 pr-2">
+                                                                                    <button onClick={() => seekTo(ch.startTime)} className="block w-full text-left">
+                                                                                          <p className={`text-sm font-bold truncate ${active ? 'text-primary' : 'text-foreground'}`}>{ch.title}</p>
+                                                                                          <p className="text-[10px] text-muted-foreground">{formatTime(ch.startTime)} Timestamp</p>
+                                                                                    </button>
+
+                                                                                    {hasNotes && (
+                                                                                          <div className="mt-3 bg-white/50 dark:bg-black/20 rounded-xl p-4 border border-border/50 text-[13px] text-muted-foreground leading-relaxed">
+                                                                                                {renderMarkdown(chapterNotes[ch.id])}
+                                                                                          </div>
+                                                                                    )}
+
+                                                                                    {!hasNotes && transcriptData?.length > 0 && (
+                                                                                          <button
+                                                                                                onClick={() => handleGenerateChapterNotes(ch, videoTopics[idx + 1])}
+                                                                                                disabled={isGenerating}
+                                                                                                className="mt-2 text-[10px] flex items-center gap-1.5 font-bold text-primary bg-primary/10 hover:bg-primary/20 transition-colors px-2.5 py-1.5 rounded-lg w-fit disabled:opacity-50"
+                                                                                          >
+                                                                                                {isGenerating ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                                                                                                {isGenerating ? 'Analyzing chapter...' : 'Generate Chapter Notes'}
+                                                                                          </button>
+                                                                                    )}
                                                                               </div>
-                                                                              <div className="flex-1 truncate">
-                                                                                    <p className={`text-sm font-bold truncate ${active ? 'text-primary' : 'text-foreground'}`}>{ch.title}</p>
-                                                                                    <p className="text-[10px] text-muted-foreground">{formatTime(ch.startTime)} Timestamp</p>
-                                                                              </div>
-                                                                              <div className={`w-5 h-5 rounded-full flex items-center justify-center ${done ? 'bg-emerald-500/10 text-emerald-500' : 'bg-muted'}`}>
+
+                                                                              <div className={`shrink-0 mt-1 w-5 h-5 rounded-full flex items-center justify-center ${done ? 'bg-emerald-500/10 text-emerald-500' : 'bg-muted'}`}>
                                                                                     {done ? <CheckCircle2 size={12} /> : <Circle size={12} />}
                                                                               </div>
-                                                                        </button>
+                                                                        </div>
                                                                   );
                                                             })}
                                                       </div>

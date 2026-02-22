@@ -6,12 +6,33 @@ import { useAuth } from '../context/AuthContext';
 import { Link } from 'react-router-dom';
 import {
       BookOpen, Clock, Trophy, Target,
-      Play, Calendar, AlertCircle, ChevronRight,
+      Play, Calendar, AlertCircle, ChevronRight, ChevronDown, ChevronUp, BookMarked,
       TrendingUp, Award, Zap, History, Layout, Brain
 } from 'lucide-react';
 import DashboardLayout from '../components/layout/DashboardLayout';
 import ProgressBar from '../components/ui/ProgressBar';
 import { Button } from '../components/ui/Button';
+
+// Markdown Renderer Component extracted for reuse
+const renderMarkdown = (text) => {
+      if (!text) return null;
+      return text.split('\n').map((line, i) => {
+            if (line.startsWith('# ')) return <h1 key={i} className="text-xl font-bold mt-4 mb-2 text-slate-900">{line.slice(2)}</h1>;
+            if (line.startsWith('## ')) return <h2 key={i} className="text-base font-bold mt-5 mb-2 text-primary border-b border-primary/20 pb-1">{line.slice(3)}</h2>;
+            if (line.startsWith('### ')) return <h3 key={i} className="text-sm font-semibold mt-3 mb-1 text-slate-800">{line.slice(4)}</h3>;
+            if (line.startsWith('- ') || line.startsWith('* ')) {
+                  const content = line.slice(2).replace(/\*\*(.+?)\*\*/g, '$1');
+                  return <div key={i} className="flex gap-2 my-1"><span className="text-primary mt-1">•</span><span className="text-sm text-slate-600 leading-relaxed">{content}</span></div>;
+            }
+            if (line.trim() === '') return <div key={i} className="h-2" />;
+            const parts = line.split(/(\*\*[^*]+\*\*)/);
+            return (
+                  <p key={i} className="text-sm text-slate-600 leading-relaxed my-1">
+                        {parts.map((p, j) => p.startsWith('**') ? <strong key={j} className="text-slate-900">{p.slice(2, -2)}</strong> : p)}
+                  </p>
+            );
+      });
+};
 
 export default function MyLearning() {
       const { currentUser } = useAuth();
@@ -24,6 +45,7 @@ export default function MyLearning() {
             avgScore: 0
       });
       const [loading, setLoading] = useState(true);
+      const [expandedCourseId, setExpandedCourseId] = useState(null);
 
       // 1. Fetch Consolidated Course Data
       useEffect(() => {
@@ -33,10 +55,22 @@ export default function MyLearning() {
             const unsub = onValue(coursesRef, (snapshot) => {
                   if (snapshot.exists()) {
                         const data = snapshot.val();
-                        const list = Object.entries(data).map(([id, val]) => ({
-                              id,
-                              ...val
-                        }));
+                        const list = Object.entries(data).map(([id, val]) => {
+                              const chaptersWithNotes = [];
+                              if ((val.status === 'completed' || val.progress === 100) && val.chapters) {
+                                    Object.entries(val.chapters).forEach(([chId, chVal]) => {
+                                          if (chVal.notes) {
+                                                chaptersWithNotes.push({ id: chId, title: chVal.title, notes: chVal.notes });
+                                          }
+                                    });
+                              }
+
+                              return {
+                                    id,
+                                    ...val,
+                                    chaptersWithNotes
+                              };
+                        });
                         // Sort by last accessed
                         setCourses(list.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0)));
                   } else {
@@ -71,6 +105,10 @@ export default function MyLearning() {
       }, [currentUser]);
 
       const revisionQueue = courses.filter(c => c.revisionMetadata?.needsRevision);
+
+      const toggleCourseExpansion = (id) => {
+            setExpandedCourseId(prev => prev === id ? null : id);
+      };
 
       if (loading) {
             return (
@@ -140,55 +178,123 @@ export default function MyLearning() {
                                                 Your Path
                                           </h2>
                                           <div className="grid gap-4">
-                                                {courses.length > 0 ? courses.map((course) => (
-                                                      <Link key={course.id} to={`/courses/${course.id}?video_id=${course.videoId}`}>
-                                                            <motion.div
-                                                                  whileHover={{ y: -2 }}
-                                                                  className="bg-card border border-border rounded-2xl p-5 hover:shadow-xl hover:shadow-primary/5 hover:border-primary/30 transition-all group relative overflow-hidden"
-                                                            >
-                                                                  <div className={`absolute top-0 left-0 w-1 h-full bg-gradient-to-b ${course.color || 'from-primary to-blue-600'} opacity-80`} />
-                                                                  <div className="flex flex-col md:flex-row md:items-center gap-6">
-                                                                        <div className="relative w-full md:w-32 aspect-video rounded-xl overflow-hidden bg-muted flex-shrink-0">
-                                                                              <img
-                                                                                    src={`https://i.ytimg.com/vi/${course.videoId}/mqdefault.jpg`}
-                                                                                    alt={course.title}
-                                                                                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                                                                              />
-                                                                              <div className="absolute inset-0 bg-black/20 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
-                                                                                    <Play size={20} className="text-white fill-white" />
-                                                                              </div>
-                                                                        </div>
+                                                {courses.length > 0 ? courses.map((course) => {
+                                                      const isCompleted = course.progress === 100 || course.status === 'completed';
+                                                      const isExpanded = expandedCourseId === course.id;
 
-                                                                        <div className="flex-1 min-w-0 space-y-3">
-                                                                              <div className="flex items-start justify-between gap-2">
-                                                                                    <div>
-                                                                                          <h3 className="font-bold text-base truncate group-hover:text-primary transition-colors">{course.title}</h3>
-                                                                                          <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mt-0.5">{course.category}</p>
-                                                                                    </div>
-                                                                                    {course.revisionMetadata?.needsRevision && (
-                                                                                          <div className="p-1 px-2 rounded-lg bg-amber-500/10 text-amber-600 ring-1 ring-amber-500/20">
-                                                                                                <History size={12} />
-                                                                                          </div>
-                                                                                    )}
-                                                                              </div>
-
-                                                                              <div className="space-y-2">
-                                                                                    <div className="flex justify-between text-[10px] font-bold">
-                                                                                          <span className="text-muted-foreground">Mastery Progress</span>
-                                                                                          <span className="text-primary">{course.progress || 0}%</span>
-                                                                                    </div>
-                                                                                    <ProgressBar value={course.progress || 0} size="sm" gradient />
-                                                                              </div>
-                                                                        </div>
-
-                                                                        <div className="flex items-center gap-2 text-[10px] font-black uppercase text-muted-foreground md:pl-4 md:border-l border-border/50">
-                                                                              <Clock size={12} className="text-primary" />
-                                                                              {course.lastAccessed ? new Date(course.lastAccessed).toLocaleDateString() : 'Just started'}
+                                                      const CardInner = (
+                                                            <div className="flex flex-col md:flex-row md:items-center gap-6">
+                                                                  <div className="relative w-full md:w-32 aspect-video rounded-xl overflow-hidden bg-muted flex-shrink-0">
+                                                                        <img
+                                                                              src={`https://i.ytimg.com/vi/${course.videoId}/mqdefault.jpg`}
+                                                                              alt={course.title}
+                                                                              className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                                                                        />
+                                                                        <div className="absolute inset-0 bg-black/20 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                                                                              <Play size={20} className="text-white fill-white" />
                                                                         </div>
                                                                   </div>
-                                                            </motion.div>
-                                                      </Link>
-                                                )) : (
+
+                                                                  <div className="flex-1 min-w-0 space-y-3">
+                                                                        <div className="flex items-start justify-between gap-2">
+                                                                              <div>
+                                                                                    <h3 className="font-bold text-base truncate group-hover:text-primary transition-colors">{course.title}</h3>
+                                                                                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mt-0.5">{course.category}</p>
+                                                                              </div>
+                                                                              {course.revisionMetadata?.needsRevision && (
+                                                                                    <div className="p-1 px-2 rounded-lg bg-amber-500/10 text-amber-600 ring-1 ring-amber-500/20">
+                                                                                          <History size={12} />
+                                                                                    </div>
+                                                                              )}
+                                                                        </div>
+
+                                                                        <div className="space-y-2">
+                                                                              <div className="flex justify-between text-[10px] font-bold">
+                                                                                    <span className="text-muted-foreground">Mastery Progress</span>
+                                                                                    <span className="text-primary">{course.progress || 0}%</span>
+                                                                              </div>
+                                                                              <ProgressBar value={course.progress || 0} size="sm" gradient />
+                                                                        </div>
+                                                                  </div>
+
+                                                                  <div className="flex items-center gap-3 shrink-0 md:pl-4 md:border-l border-border/50">
+                                                                        {isCompleted ? (
+                                                                              <>
+                                                                                    <Link to={`/courses/${course.id}?video_id=${course.videoId}`} onClick={(e) => e.stopPropagation()}>
+                                                                                          <Button variant="outline" className="h-8 px-3 rounded-lg text-xs font-bold gap-1.5 hover:bg-primary/10 hover:text-primary hover:border-primary/20">
+                                                                                                <Play size={12} /> Watch Video
+                                                                                          </Button>
+                                                                                    </Link>
+                                                                                    <div className="flex items-center justify-center w-8 h-8 rounded-full bg-foreground/5 text-foreground/50">
+                                                                                          {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                                                                                    </div>
+                                                                              </>
+                                                                        ) : (
+                                                                              <div className="flex items-center gap-2 text-[10px] font-black uppercase text-muted-foreground">
+                                                                                    <Clock size={12} className="text-primary" />
+                                                                                    {course.lastAccessed ? new Date(course.lastAccessed).toLocaleDateString() : 'Just started'}
+                                                                              </div>
+                                                                        )}
+                                                                  </div>
+                                                            </div>
+                                                      );
+
+                                                      return (
+                                                            <div key={course.id} className="w-full">
+                                                                  {isCompleted ? (
+                                                                        <motion.div
+                                                                              whileHover={{ y: -2 }}
+                                                                              className="bg-card border border-border rounded-2xl overflow-hidden hover:shadow-xl hover:shadow-primary/5 hover:border-primary/30 transition-all group relative cursor-pointer"
+                                                                              onClick={() => toggleCourseExpansion(course.id)}
+                                                                        >
+                                                                              <div className={`absolute top-0 left-0 w-1 h-full bg-gradient-to-b ${course.color || 'from-primary to-blue-600'} opacity-80`} />
+                                                                              <div className="p-5">
+                                                                                    {CardInner}
+                                                                              </div>
+                                                                              <AnimatePresence>
+                                                                                    {isExpanded && (
+                                                                                          <motion.div
+                                                                                                initial={{ height: 0, opacity: 0 }}
+                                                                                                animate={{ height: 'auto', opacity: 1 }}
+                                                                                                exit={{ height: 0, opacity: 0 }}
+                                                                                                className="border-t border-border overflow-hidden bg-foreground/[0.01]"
+                                                                                          >
+                                                                                                <div className="p-6 md:p-8 space-y-8 cursor-default" onClick={(e) => e.stopPropagation()}>
+                                                                                                      {course.chaptersWithNotes && course.chaptersWithNotes.length > 0 ? (
+                                                                                                            course.chaptersWithNotes.map((chapter, idx) => (
+                                                                                                                  <div key={chapter.id} className="relative pl-6 md:pl-8 border-l-2 border-primary/20">
+                                                                                                                        <div className="absolute w-4 h-4 bg-background border-2 border-primary rounded-full -left-[9px] top-1" />
+                                                                                                                        <h4 className="font-bold text-lg text-primary mb-3">Chapter {idx + 1}: {chapter.title}</h4>
+                                                                                                                        <div className="bg-white/50 dark:bg-black/20 rounded-xl p-5 border border-border/50 text-[13px] text-muted-foreground leading-relaxed shadow-sm">
+                                                                                                                              {renderMarkdown(chapter.notes)}
+                                                                                                                        </div>
+                                                                                                                  </div>
+                                                                                                            ))
+                                                                                                      ) : (
+                                                                                                            <div className="text-center py-8 text-muted-foreground font-medium text-sm">
+                                                                                                                  No chapter notes were generated for this course yet.<br />
+                                                                                                                  Navigate to the course video and click "Generate Notes" on specific chapters to see them here!
+                                                                                                            </div>
+                                                                                                      )}
+                                                                                                </div>
+                                                                                          </motion.div>
+                                                                                    )}
+                                                                              </AnimatePresence>
+                                                                        </motion.div>
+                                                                  ) : (
+                                                                        <Link to={`/courses/${course.id}?video_id=${course.videoId}`} className="block">
+                                                                              <motion.div
+                                                                                    whileHover={{ y: -2 }}
+                                                                                    className="bg-card border border-border rounded-2xl p-5 hover:shadow-xl hover:shadow-primary/5 hover:border-primary/30 transition-all group relative overflow-hidden"
+                                                                              >
+                                                                                    <div className={`absolute top-0 left-0 w-1 h-full bg-gradient-to-b ${course.color || 'from-primary to-blue-600'} opacity-80`} />
+                                                                                    {CardInner}
+                                                                              </motion.div>
+                                                                        </Link>
+                                                                  )}
+                                                            </div>
+                                                      );
+                                                }) : (
                                                       <div className="text-center py-12 bg-card border border-border rounded-2xl border-dashed">
                                                             <BookOpen size={48} className="mx-auto text-muted-foreground/30 mb-4" />
                                                             <p className="text-muted-foreground font-medium">You haven't enrolled in any courses yet.</p>

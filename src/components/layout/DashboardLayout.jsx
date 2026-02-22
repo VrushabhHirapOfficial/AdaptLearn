@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -11,6 +11,9 @@ import { useSearch } from '../../context/SearchContext';
 import { useAuth } from '../../context/AuthContext';
 import { useDailyVisit } from '../../hooks/useDailyVisit';
 import Logo from '../ui/Logo';
+import { useAuth } from '../../context/AuthContext';
+import { ref, onValue } from 'firebase/database';
+import { db } from '../../firebase/config';
 
 const navItems = [
       { id: 'dashboard', label: 'Dashboard', icon: Home, path: '/dashboard' },
@@ -39,6 +42,22 @@ export default function DashboardLayout({ children }) {
             return saved ? JSON.parse(saved) : false;
       });
 
+      const { currentUser } = useAuth();
+      const [revisionBadge, setRevisionBadge] = useState(0);
+
+      useEffect(() => {
+            if (!currentUser) return;
+            const unsub = onValue(ref(db, `users/${currentUser.uid}/courses`), (snap) => {
+                  if (snap.exists()) {
+                        const count = Object.values(snap.val()).filter(c => c.revisionMetadata?.needsRevision).length;
+                        setRevisionBadge(count);
+                  } else {
+                        setRevisionBadge(0);
+                  }
+            });
+            return () => unsub();
+      }, [currentUser]);
+
       const toggleCollapse = () => {
             setIsCollapsed(prev => {
                   const newState = !prev;
@@ -60,29 +79,32 @@ export default function DashboardLayout({ children }) {
                         </div>
 
                         <nav className={`flex-1 ${collapsed ? 'px-2' : 'px-3'} py-4 space-y-1 overflow-y-auto no-scrollbar overflow-x-hidden`}>
-                              {navItems.map((item) => (
-                                    <Link
-                                          key={item.id}
-                                          to={item.path}
-                                          onClick={() => isMobile && setSidebarOpen(false)}
-                                          title={collapsed ? item.label : undefined}
-                                          className={`w-full flex items-center ${collapsed ? 'justify-center p-3' : 'justify-between px-4 py-3'} rounded-xl transition-all duration-200 group relative ${isActive(item.path)
-                                                ? 'bg-foreground text-background font-semibold'
-                                                : 'text-foreground/50 hover:bg-foreground/[0.05] hover:text-foreground'
-                                                }`}
-                                    >
-                                          <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3 min-w-0'}`}>
-                                                <item.icon size={20} className="shrink-0" />
-                                                {!collapsed && <span className="font-medium text-sm truncate transition-opacity">{item.label}</span>}
-                                          </div>
-                                          {!collapsed && item.badge && (
-                                                <span className={`shrink-0 text-[10px] px-2 py-0.5 rounded-full font-bold ml-2 ${isActive(item.path) ? 'bg-background/20 text-background' : 'bg-foreground/10 text-foreground/60'
-                                                      }`}>
-                                                      {item.badge}
-                                                </span>
-                                          )}
-                                    </Link>
-                              ))}
+                              {navItems.map((item) => {
+                                    const badgeText = item.id === 'revision' ? (revisionBadge > 0 ? revisionBadge : null) : item.badge;
+                                    return (
+                                          <Link
+                                                key={item.id}
+                                                to={item.path}
+                                                onClick={() => isMobile && setSidebarOpen(false)}
+                                                title={collapsed ? item.label : undefined}
+                                                className={`w-full flex items-center ${collapsed ? 'justify-center p-3' : 'justify-between px-4 py-3'} rounded-xl transition-all duration-200 group relative ${isActive(item.path)
+                                                      ? 'bg-foreground text-background font-semibold'
+                                                      : 'text-foreground/50 hover:bg-foreground/[0.05] hover:text-foreground'
+                                                      }`}
+                                          >
+                                                <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3 min-w-0'}`}>
+                                                      <item.icon size={20} className="shrink-0" />
+                                                      {!collapsed && <span className="font-medium text-sm truncate transition-opacity">{item.label}</span>}
+                                                </div>
+                                                {!collapsed && badgeText && (
+                                                      <span className={`shrink-0 text-[10px] px-2 py-0.5 rounded-full font-bold ml-2 ${isActive(item.path) ? 'bg-background/20 text-background' : 'bg-foreground/10 text-foreground/60'
+                                                            }`}>
+                                                            {badgeText}
+                                                      </span>
+                                                )}
+                                          </Link>
+                                    )
+                              })}
                         </nav>
 
                         <div className={`p-4 space-y-3 border-t border-border ${collapsed ? 'px-2' : ''}`}>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext';
 import { db } from '../firebase/config';
 import { ref, push } from 'firebase/database';
 import { extractTopicsFromTranscript, generateQuizQuestions } from '../services/geminiService';
+import { parseChapters, generateFallbackChapters } from '../data/youtubeApi';
 
 // ── Steps ─────────────────────────────────────────────────────────────────────
 const STEP = {
@@ -47,8 +48,16 @@ export default function PreVideoQuiz() {
     const [answers, setAnswers] = useState([]);            // { correct: bool }[]
     const [saving, setSaving] = useState(false);
     const [fetchError, setFetchError] = useState(null);
+    const navigateTimeoutRef = useRef(null);
 
-    // ── Load transcript + extract topics on mount ─────────────
+    // ── Cleanup timeout ───────────────────────────────────────
+    useEffect(() => {
+        return () => {
+            if (navigateTimeoutRef.current) clearTimeout(navigateTimeoutRef.current);
+        };
+    }, []);
+
+    // ── Load chapters on mount ─────────────
     useEffect(() => {
         if (!videoId) {
             // No video ID — skip straight to video
@@ -58,25 +67,29 @@ export default function PreVideoQuiz() {
 
         const init = async () => {
             setStep(STEP.LOADING);
-            setLoadingMsg('Fetching video transcript…');
+            setLoadingMsg('Fetching video chapters…');
 
-            let transcript = '';
+            let fetchedChapters = [];
+            const YT_KEY = import.meta.env.VITE_YOUTUBE_API_KEY;
+
             try {
-                const res = await fetch(`http://localhost:3000/transcript?videoId=${videoId}`);
-                const data = await res.json();
-                // transcript is an array of { text, start, duration }
-                if (Array.isArray(data.transcript)) {
-                    transcript = data.transcript.map(t => t.text).join(' ');
+                if (YT_KEY) {
+                    const ytRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${videoId}&key=${YT_KEY}`);
+                    if (ytRes.ok) {
+                        const ytData = await ytRes.json();
+                        const description = ytData.items?.[0]?.snippet?.description || '';
+                        fetchedChapters = parseChapters(description);
+                    }
                 }
-            } catch {
-                // Transcript API offline — generate fallback topics from title
-                console.warn('Transcript API unavailable, using video title as context.');
-                transcript = videoTitle;
+            } catch (err) {
+                console.warn("Failed to fetch chapters from YT, using fallback", err);
             }
 
-            setLoadingMsg('Extracting key topics with AI…');
-            const extractedTopics = await extractTopicsFromTranscript(transcript || videoTitle, videoTitle);
-            setTopics(extractedTopics);
+            if (fetchedChapters.length === 0) {
+                fetchedChapters = generateFallbackChapters();
+            }
+
+            setTopics(fetchedChapters);
             setStep(STEP.TOPIC_SELECT);
         };
 
@@ -107,7 +120,8 @@ export default function PreVideoQuiz() {
         setStep(STEP.LOADING);
         setLoadingMsg('Generating quiz questions with AI…');
 
-        const qs = await generateQuizQuestions(chosenTopics, videoTitle);
+        // Extract just the titles for Gemini question generation
+        const qs = await generateQuizQuestions(chosenTopics.map(t => t.title), videoTitle);
         setQuestions(qs);
         setQIdx(0);
         setChosenOpt(null);
@@ -120,7 +134,7 @@ export default function PreVideoQuiz() {
         if (chosenOpt === null) return;
         const q = questions[qIdx];
         const isCorrect = chosenOpt === q.correct;
-        const updated = [...answers, { correct: isCorrect, topic: topics[selected[0]] || '' }];
+        const updated = [...answers, { correct: isCorrect, topic: topics[selected[0]]?.title || '' }];
         setAnswers(updated);
         setChosenOpt(null);
 
@@ -143,6 +157,7 @@ export default function PreVideoQuiz() {
 
         try {
             if (currentUser) {
+                // Log the general quiz result
                 await push(ref(db, 'quiz_result'), {
                     uid: currentUser.uid,
                     attempted_at: new Date().toISOString(),
@@ -151,6 +166,24 @@ export default function PreVideoQuiz() {
                     level: label.toLowerCase(),
                     type_of_learning: 'video',
                 });
+
+                // Check for Skippable Chapters functionality if score >= 3
+                if (correctCount >= 3 && selected.length > 0) {
+                    const chosenChapters = selected.map(i => topics[i]);
+                    // Store as an object mapping chapter 'id' to full status
+                    const skippables = {};
+                    chosenChapters.forEach(ch => {
+                        if (ch && ch.id) skippables[ch.id] = true;
+                    });
+
+                    // We map the course path the same way CourseDetail does
+                    // Note: PreVideoQuiz navigates to /courses/${videoId}?video_id=${videoId}
+                    // meaning courseId = videoId
+                    const coursePath = `users/${currentUser.uid}/courses/${videoId}/skippableChapters`;
+                    import('firebase/database').then(({ update }) => {
+                        update(ref(db, coursePath), skippables).catch(e => console.error("Error setting skippable chapters", e));
+                    });
+                }
             }
         } catch (err) {
             console.error('Failed to save quiz result:', err);
@@ -158,7 +191,8 @@ export default function PreVideoQuiz() {
         } finally {
             setSaving(false);
             // Auto-navigate to the course video page after a brief result display
-            setTimeout(() => {
+            if (navigateTimeoutRef.current) clearTimeout(navigateTimeoutRef.current);
+            navigateTimeoutRef.current = setTimeout(() => {
                 navigate(`/courses/${videoId}?video_id=${videoId}`);
             }, 4000);
         }
@@ -242,7 +276,7 @@ export default function PreVideoQuiz() {
                                                     }`}
                                             >
                                                 {isChosen && <CheckCircle2 size={14} className="shrink-0" />}
-                                                {topic}
+                                                {topic.title}
                                             </button>
                                         );
                                     })}
@@ -488,9 +522,10 @@ export default function PreVideoQuiz() {
                                 <Button
                                     variant="outline"
                                     onClick={() => {
-                                        setStep(STEP.TOPIC_SELECT);
+                                        if (navigateTimeoutRef.current) clearTimeout(navigateTimeoutRef.current);
                                         setAnswers([]);
-                                        setSelected([]);
+                                        setStep(STEP.TOPIC_SELECT);
+                                        // Do NOT clear selected topics, so they can easily retake the same quiz
                                     }}
                                     className="flex-1 rounded-2xl py-3 gap-2"
                                 >

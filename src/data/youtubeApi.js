@@ -101,6 +101,39 @@ export const parseDuration = (duration) => {
       return result;
 };
 
+export const timeToSeconds = (str) => {
+      const parts = str.split(':').map(Number);
+      if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      if (parts.length === 2) return parts[0] * 60 + parts[1];
+      return 0;
+};
+
+export const parseChapters = (description) => {
+      const lines = description.split('\n');
+      const chapters = [];
+      const TS_RE = /^[\s•\-–]*(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$/;
+      for (const rawLine of lines) {
+            const m = rawLine.match(TS_RE);
+            if (!m) continue;
+            const startTime = timeToSeconds(m[1]);
+            let title = m[2].trim().replace(/\s{2,}/g, ' ').replace(/[\s:,\-–]+$/, '').trim();
+            if (title.length > 1) {
+                  chapters.push({ id: `ch_${startTime}`, title, startTime });
+            }
+      }
+      return chapters.length >= 2 ? chapters : [];
+};
+
+export const generateFallbackChapters = () => {
+      return [
+            { id: 'ch_0', title: 'Introduction', startTime: 0 },
+            { id: 'ch_300', title: 'Core Concepts', startTime: 300 },
+            { id: 'ch_900', title: 'Practical Examples', startTime: 900 },
+            { id: 'ch_1800', title: 'Advanced Topics', startTime: 1800 },
+            { id: 'ch_2700', title: 'Summary & Next Steps', startTime: 2700 },
+      ];
+};
+
 export const fetchYouTubeCourses = async (query = '', maxResults = 12, limitDefaults = 6, pageToken = '') => {
       const API_KEY = import.meta.env.VITE_YOUTUBE_API_KEY;
 
