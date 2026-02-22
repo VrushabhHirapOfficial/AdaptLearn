@@ -1,26 +1,3 @@
-/**
- * ChapterQuiz.jsx
- *
- * Adaptive chapter pre/post quiz system:
- *
- * Flow:
- *   1. Selector: Ask user which chapter they're comfortable with.
- *   2. Pre-Quiz: 10 questions from the chapter's transcript.
- *   3. Results:
- *      - 100%  → offer Skip / Rewatch / Proceed
- *      - ≥50%  → seek video to the timestamp where they first failed, force watch
- *      - <50%  → seek video to chapter start (full rewatch)
- *   4. End-of-Chapter quiz: same 10 questions, triggered after the video ends.
- *
- * Props:
- *   chapters       – array from chapterData
- *   isOpen         – boolean
- *   mode           – 'pre' | 'post'
- *   preSelectedId  – (for post quiz) which chapterId to quiz
- *   onSeek(secs)   – callback to seek the YouTube player
- *   onClose()      – callback to close the modal
- */
-
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {

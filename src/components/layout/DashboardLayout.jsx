@@ -8,6 +8,8 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useSearch } from '../../context/SearchContext';
+import { useAuth } from '../../context/AuthContext';
+import { useDailyVisit } from '../../hooks/useDailyVisit';
 import Logo from '../ui/Logo';
 
 const navItems = [
@@ -24,8 +26,14 @@ const navItems = [
 export default function DashboardLayout({ children }) {
       const { theme, toggleTheme } = useTheme();
       const { globalSearchQuery, setGlobalSearchQuery } = useSearch();
+      const { currentUser } = useAuth();
       const location = useLocation();
       const [sidebarOpen, setSidebarOpen] = useState(false);
+
+      // Record a visit entry for today's date in Firebase (once per day)
+      useDailyVisit(currentUser);
+
+      const userInitial = (currentUser?.displayName || currentUser?.email || 'U').charAt(0).toUpperCase();
       const [isCollapsed, setIsCollapsed] = useState(() => {
             const saved = localStorage.getItem('sidebarCollapsed');
             return saved ? JSON.parse(saved) : false;
@@ -200,7 +208,7 @@ export default function DashboardLayout({ children }) {
                                     </button>
                                     <Link to="/profile" className="p-1 rounded-xl hover:bg-foreground/[0.05] transition-colors border border-border">
                                           <div className="w-8 h-8 rounded-lg bg-foreground text-background flex items-center justify-center text-xs font-bold">
-                                                JD
+                                                {userInitial}
                                           </div>
                                     </Link>
                               </div>
