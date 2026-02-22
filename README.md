@@ -9,10 +9,12 @@ This project is the frontend for AdaptLearn, built with React and Vite.
 Before starting the frontend application, you must start the transcript API server to ensure video transcripts and recommendations work correctly.
 
 1.  **Start the Transcript API:**
-    Navigate to the directory containing `api_server.js` and run:
+    Install dependencies and start the server:
     ```bash
-    PORT=3000 node api_server.js
+    npm install express cors youtube-transcript
+    node api_server.js
     ```
+    The server runs on port 3000 by default.
 
 2.  **Install AdaptIQ Chrome Extension:**
     Download the `adaptiq-chrome-extension` repository locally and load it into your browser (Chrome/Edge) via the "Load unpacked" option in the Extensions developer mode.
@@ -41,6 +43,13 @@ Currently, two official plugins are available:
 
 The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
 
-## Expanding the ESLint configuration
+## Troubleshooting
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+### YouTube API Error 403
+If you encounter a `403 Forbidden` error:
+1.  Ensure **YouTube Data API v3** is enabled in [Google Cloud Console](https://console.cloud.google.com/).
+2.  Check for **API Key restrictions** (Referrers/IPs) and ensure `localhost:5174` is allowed.
+3.  Verify the API Key in your `.env` file is correct and has no leading/trailing spaces.
+
+### Transcript CORS Issues
+The `api_server.js` provided includes CORS headers. Ensure you start it using `node api_server.js` after running `npm install express cors youtube-transcript`.

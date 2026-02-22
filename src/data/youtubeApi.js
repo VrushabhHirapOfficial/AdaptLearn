@@ -1,5 +1,84 @@
 import { courses } from './mockData';
 
+// ─── Curated fallback videos with REAL YouTube IDs ───────────────────────────
+// The thumbnail URLs already encode the real video ID in the path.
+// We pair them explicitly here so the YouTube player always works in fallback mode.
+const REAL_MOCK_VIDEOS = [
+      {
+            id: 'bMknfKXIFA8',
+            title: 'React Course for Beginners – Full Tutorial (2024)',
+            thumbnail: 'https://i.ytimg.com/vi/bMknfKXIFA8/maxresdefault.jpg',
+            channelName: 'freeCodeCamp.org',
+            channelAvatar: 'https://ui-avatars.com/api/?name=freeCodeCamp&background=random',
+            views: '4.2M', likes: '120K', comments: '8.1K', duration: '11:55:27',
+      },
+      {
+            id: 'Oe421EPjeBE',
+            title: 'Node.js and Express.js – Full Course',
+            thumbnail: 'https://i.ytimg.com/vi/Oe421EPjeBE/maxresdefault.jpg',
+            channelName: 'freeCodeCamp.org',
+            channelAvatar: 'https://ui-avatars.com/api/?name=freeCodeCamp&background=random',
+            views: '2.8M', likes: '85K', comments: '5.2K', duration: '8:16:00',
+      },
+      {
+            id: 'nu_pCVPKzTk',
+            title: 'Next.js 14 Full Course – App Router, Server Actions, TypeScript',
+            thumbnail: 'https://i.ytimg.com/vi/nu_pCVPKzTk/maxresdefault.jpg',
+            channelName: 'JavaScript Mastery',
+            channelAvatar: 'https://ui-avatars.com/api/?name=JSMastery&background=random',
+            views: '1.9M', likes: '62K', comments: '4.3K', duration: '5:10:00',
+      },
+      {
+            id: 'kUMe1FH4CGY',
+            title: 'HTML & CSS Full Course – Beginner to Pro',
+            thumbnail: 'https://i.ytimg.com/vi/kUMe1FH4CGY/maxresdefault.jpg',
+            channelName: 'SuperSimpleDev',
+            channelAvatar: 'https://ui-avatars.com/api/?name=SuperSimpleDev&background=random',
+            views: '3.1M', likes: '98K', comments: '6.5K', duration: '6:31:00',
+      },
+      {
+            id: '8hly31xKli0',
+            title: 'Algorithms and Data Structures – Full Course for Beginners',
+            thumbnail: 'https://i.ytimg.com/vi/8hly31xKli0/maxresdefault.jpg',
+            channelName: 'freeCodeCamp.org',
+            channelAvatar: 'https://ui-avatars.com/api/?name=freeCodeCamp&background=random',
+            views: '2.3M', likes: '74K', comments: '3.8K', duration: '8:02:00',
+      },
+      {
+            id: 'zOjov-2OZ0E',
+            title: 'JavaScript Full Course for Beginners (2024)',
+            thumbnail: 'https://i.ytimg.com/vi/zOjov-2OZ0E/maxresdefault.jpg',
+            channelName: 'Bro Code',
+            channelAvatar: 'https://ui-avatars.com/api/?name=BroCode&background=random',
+            views: '5.0M', likes: '160K', comments: '10.2K', duration: '12:00:00',
+      },
+      {
+            id: '3qHkcs3kG44',
+            title: 'Python Django Full Course for Beginners',
+            thumbnail: 'https://i.ytimg.com/vi/3qHkcs3kG44/maxresdefault.jpg',
+            channelName: 'Corey Schafer',
+            channelAvatar: 'https://ui-avatars.com/api/?name=CoreySchafer&background=random',
+            views: '1.4M', likes: '47K', comments: '3.1K', duration: '10:35:00',
+      },
+      {
+            id: 'rfscVS0vtbw',
+            title: 'Python for Everybody – Full University Python Course',
+            thumbnail: 'https://i.ytimg.com/vi/rfscVS0vtbw/maxresdefault.jpg',
+            channelName: 'freeCodeCamp.org',
+            channelAvatar: 'https://ui-avatars.com/api/?name=freeCodeCamp&background=random',
+            views: '6.7M', likes: '180K', comments: '12.4K', duration: '13:41:00',
+      },
+      {
+            id: 'ERCGZA628_o',
+            title: 'UI/UX Design Full Course – Figma, Prototyping & More',
+            thumbnail: 'https://i.ytimg.com/vi/ERCGZA628_o/maxresdefault.jpg',
+            channelName: 'Flux Academy',
+            channelAvatar: 'https://ui-avatars.com/api/?name=FluxAcademy&background=random',
+            views: '1.1M', likes: '38K', comments: '2.6K', duration: '4:45:00',
+      },
+];
+
+
 // Utility to format large numbers
 export const formatNumber = (num) => {
       if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
@@ -23,55 +102,13 @@ export const parseDuration = (duration) => {
 };
 
 export const fetchYouTubeCourses = async (query = '', maxResults = 12, limitDefaults = 6, pageToken = '') => {
-      const API_KEY = import.meta.env.VITE_YOUTUBE_API_KEY || 'AIzaSyD-HhaJWawPQlUGAd5JVkBQV3KkGEIr4UE';
+      const API_KEY = import.meta.env.VITE_YOUTUBE_API_KEY;
 
       if (!API_KEY) {
-            // Fallback Mock Data if no API key is set or limit exceeded
+            // Fallback Mock Data if no API key is set
             return new Promise((resolve) => {
                   setTimeout(() => {
-                        const defaultTopics = ['React', 'Node.js', 'Python', 'Machine Learning', 'Data Structures', 'System Design', 'JavaScript', 'AWS'];
-                        const randomTopic = defaultTopics[Math.floor(Math.random() * defaultTopics.length)];
-                        const prefix = query.trim() || randomTopic;
-
-                        // Use real YouTube thumbnails to achieve the exact look desired.
-                        const ytThumbs = [
-                              'https://i.ytimg.com/vi/bMknfKXIFA8/maxresdefault.jpg', // React course
-                              'https://i.ytimg.com/vi/Oe421EPjeBE/maxresdefault.jpg', // Node.js course
-                              'https://i.ytimg.com/vi/nu_pCVPKzTk/maxresdefault.jpg', // Next.js course
-                              'https://i.ytimg.com/vi/kUMe1FH4CGY/maxresdefault.jpg', // HTML/CSS course
-                              'https://i.ytimg.com/vi/8hly31xKli0/maxresdefault.jpg', // Algorithms
-                              'https://i.ytimg.com/vi/zOjov-2OZ0E/maxresdefault.jpg', // JS course
-                              'https://i.ytimg.com/vi/3qHkcs3kG44/maxresdefault.jpg', // Django course
-                              'https://i.ytimg.com/vi/ERCGZA628_o/maxresdefault.jpg', // UI/UX
-                              'https://i.ytimg.com/vi/rfscVS0vtbw/maxresdefault.jpg'  // Python course
-                        ];
-
-                        // Generate a larger pool of mock data
-                        const allMockData = Array.from({ length: 20 }).map((_, i) => {
-                              const hours = Math.floor(Math.random() * 3) + 1; // 1 to 3 hours
-                              const minutes = Math.floor(Math.random() * 60).toString().padStart(2, '0');
-                              const seconds = Math.floor(Math.random() * 60).toString().padStart(2, '0');
-                              const duration = `${hours}:${minutes}:${seconds}`;
-
-                              const views = (Math.random() * 5 + 0.1).toFixed(1) + 'M';
-                              const likes = Math.floor(Math.random() * 200 + 10) + 'K';
-                              const randomThumb = ytThumbs[Math.floor(Math.random() * ytThumbs.length)];
-
-                              return {
-                                    id: `mock-${Date.now()}-${i}`,
-                                    title: `${prefix} Full Course ${new Date().getFullYear()} - Masterclass ${i + 1}`,
-                                    thumbnail: randomThumb,
-                                    channelName: ['Coding Ninja', 'Fireship Clone', 'Tech Lead', 'Code Master', 'Web Dev simplified'][Math.floor(Math.random() * 5)],
-                                    channelAvatar: `https://i.pravatar.cc/150?u=${i}`,
-                                    views,
-                                    likes,
-                                    comments: Math.floor(Math.random() * 10 + 1) + 'K',
-                                    duration
-                              };
-                        });
-
-                        // Shuffle and take limitDefaults
-                        const shuffled = allMockData.sort(() => 0.5 - Math.random());
+                        const shuffled = REAL_MOCK_VIDEOS.sort(() => 0.5 - Math.random());
                         resolve({ items: shuffled.slice(0, limitDefaults), nextPageToken: null });
                   }, 800);
             });
@@ -90,19 +127,21 @@ export const fetchYouTubeCourses = async (query = '', maxResults = 12, limitDefa
                   randomQueryPart = shuffledTopics.slice(0, 3).join(' OR ');
             }
 
-            // We append a random nonce to bypass any YouTube API caching that might return the exact same list
-            const nonce = Math.random().toString(36).substring(7);
-
             const searchQuery = query.trim()
-                  ? `${query} coding programming full course ${nonce}`
-                  : `${randomQueryPart} programming coding tutorial full course masterclass ${nonce}`;
+                  ? `${query} programming tutorial`
+                  : `${randomQueryPart} programming coding tutorial full course masterclass`;
 
             const pageTokenParam = pageToken ? `&pageToken=${pageToken}` : '';
-            // Fetch more initially since we will filter for >1hr length
+            // When user searches, allow any duration; for recommendations keep long filter
+            const durationParam = query.trim() ? '' : '&videoDuration=long';
             const fetchMax = Math.max(maxResults, 30);
-            const searchRes = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=${fetchMax}&videoDuration=long&q=${encodeURIComponent(searchQuery)}&type=video&key=${API_KEY}${pageTokenParam}`);
+            const searchRes = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=${fetchMax}${durationParam}&q=${encodeURIComponent(searchQuery)}&type=video&key=${API_KEY}${pageTokenParam}`);
 
-            if (!searchRes.ok) throw new Error("YouTube API Error");
+            if (!searchRes.ok) {
+                  const errorData = await searchRes.json().catch(() => ({}));
+                  console.error("YouTube Search API Error Details:", errorData);
+                  throw new Error(`YouTube API Error: ${searchRes.status} ${searchRes.statusText}`);
+            }
 
             const searchData = await searchRes.json();
             searchItems = searchData.items || [];
@@ -113,72 +152,45 @@ export const fetchYouTubeCourses = async (query = '', maxResults = 12, limitDefa
 
       if (searchItems.length === 0) {
             console.warn("fetchYouTubeCourses: No videos found. Falling back to mock data.");
-            const defaultTopics = ['React', 'Node.js', 'Python', 'Machine Learning', 'Data Structures', 'System Design', 'JavaScript', 'AWS'];
-            const randomTopic = defaultTopics[Math.floor(Math.random() * defaultTopics.length)];
-            const prefix = query.trim() || randomTopic;
-
-            const ytThumbs = [
-                  'https://i.ytimg.com/vi/bMknfKXIFA8/maxresdefault.jpg',
-                  'https://i.ytimg.com/vi/Oe421EPjeBE/maxresdefault.jpg',
-                  'https://i.ytimg.com/vi/nu_pCVPKzTk/maxresdefault.jpg',
-                  'https://i.ytimg.com/vi/kUMe1FH4CGY/maxresdefault.jpg',
-                  'https://i.ytimg.com/vi/8hly31xKli0/maxresdefault.jpg',
-                  'https://i.ytimg.com/vi/zOjov-2OZ0E/maxresdefault.jpg',
-                  'https://i.ytimg.com/vi/3qHkcs3kG44/maxresdefault.jpg',
-                  'https://i.ytimg.com/vi/ERCGZA628_o/maxresdefault.jpg',
-                  'https://i.ytimg.com/vi/rfscVS0vtbw/maxresdefault.jpg'
-            ];
-
-            const allMockData = Array.from({ length: 20 }).map((_, i) => {
-                  const hours = Math.floor(Math.random() * 3) + 1;
-                  const minutes = Math.floor(Math.random() * 60).toString().padStart(2, '0');
-                  const seconds = Math.floor(Math.random() * 60).toString().padStart(2, '0');
-                  const duration = `${hours}:${minutes}:${seconds}`;
-
-                  const views = (Math.random() * 5 + 0.1).toFixed(1) + 'M';
-                  const likes = Math.floor(Math.random() * 200 + 10) + 'K';
-                  const randomThumb = ytThumbs[Math.floor(Math.random() * ytThumbs.length)];
-
-                  return {
-                        id: `mock-fallback-${Date.now()}-${i}`,
-                        title: `${prefix} Full Course ${new Date().getFullYear()} - Masterclass ${i + 1}`,
-                        thumbnail: randomThumb,
-                        channelName: ['Coding Ninja', 'Fireship Clone', 'Tech Lead', 'Code Master', 'Web Dev simplified'][Math.floor(Math.random() * 5)],
-                        channelAvatar: `https://i.pravatar.cc/150?u=${i}`,
-                        views,
-                        likes,
-                        comments: Math.floor(Math.random() * 10 + 1) + 'K',
-                        duration
-                  };
-            });
-            const shuffled = allMockData.sort(() => 0.5 - Math.random());
+            const shuffled = REAL_MOCK_VIDEOS.sort(() => 0.5 - Math.random());
             return { items: shuffled.slice(0, limitDefaults), nextPageToken: null };
       }
 
       const videoIds = searchItems.map(item => item.id.videoId).join(',');
-
-      // Get statistics & contentDetails for duration and stats
-      const statsRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=statistics,contentDetails&id=${videoIds}&key=${API_KEY}`);
-      const statsData = await statsRes.json();
-
       const statsMap = {};
-      if (statsData.items) {
-            statsData.items.forEach(item => {
-                  statsMap[item.id] = {
-                        durationRaw: item.contentDetails.duration,
-                        duration: parseDuration(item.contentDetails.duration),
-                        views: formatNumber(item.statistics.viewCount || 0),
-                        likes: formatNumber(item.statistics.likeCount || 0),
-                        comments: formatNumber(item.statistics.commentCount || 0)
-                  };
-            });
+
+      try {
+            // Get statistics & contentDetails for duration and stats
+            const statsRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=statistics,contentDetails&id=${videoIds}&key=${API_KEY}`);
+
+            if (!statsRes.ok) {
+                  const errorData = await statsRes.json().catch(() => ({}));
+                  console.warn("YouTube Stats API Error Details:", errorData);
+                  throw new Error("Stats fetch failed");
+            }
+
+            const statsData = await statsRes.json();
+            if (statsData.items) {
+                  statsData.items.forEach(item => {
+                        statsMap[item.id] = {
+                              durationRaw: item.contentDetails.duration,
+                              duration: parseDuration(item.contentDetails.duration),
+                              views: formatNumber(item.statistics.viewCount || 0),
+                              likes: formatNumber(item.statistics.likeCount || 0),
+                              comments: formatNumber(item.statistics.commentCount || 0)
+                        };
+                  });
+            }
+      } catch (statsErr) {
+            console.warn("Could not fetch video stats, using defaults:", statsErr);
       }
 
       const finalItems = searchItems
             .filter(item => {
                   const durationRaw = statsMap[item.id.videoId]?.durationRaw || '';
-                  // Ensures the video duration has an Hour component (e.g., PT1H...)
-                  return durationRaw.includes('H');
+                  // For recommendations (no query) keep only 1h+ videos; for search show all
+                  if (!query.trim()) return durationRaw.includes('H');
+                  return durationRaw.length > 0; // any video with duration info
             })
             .slice(0, maxResults)
             .map(item => ({

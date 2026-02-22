@@ -21,6 +21,7 @@ const Profile = lazy(() => import('./pages/Profile'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const TermsOfService = lazy(() => import('./pages/TermsOfService'));
 const CourseRecommendation = lazy(() => import('./pages/CourseRecommendation'));
+const PreVideoQuiz = lazy(() => import('./pages/PreVideoQuiz'));
 
 // Route protection components
 const ProtectedRoute = ({ children }) => {
@@ -62,6 +63,7 @@ function App() {
                             <Route path="/courses/:id" element={<ProtectedRoute><CourseDetail /></ProtectedRoute>} />
                             <Route path="/my-learning" element={<ProtectedRoute><MyLearning /></ProtectedRoute>} />
                             <Route path="/quiz" element={<ProtectedRoute><Quiz /></ProtectedRoute>} />
+                            <Route path="/pre-quiz" element={<ProtectedRoute><PreVideoQuiz /></ProtectedRoute>} />
                             <Route path="/revision" element={<ProtectedRoute><Revision /></ProtectedRoute>} />
                             <Route path="/projects" element={<ProtectedRoute><Projects /></ProtectedRoute>} />
                             <Route path="/interview-prep" element={<ProtectedRoute><InterviewPrep /></ProtectedRoute>} />
