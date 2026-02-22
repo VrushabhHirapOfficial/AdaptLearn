@@ -59,6 +59,7 @@ export default function InterviewPrep() {
       const [loading, setLoading] = useState(true);
       const [evaluating, setEvaluating] = useState(false);
       const [results, setResults] = useState(null);
+      const [evaluations, setEvaluations] = useState([]); // Store per-question evaluations
       const chatEndRef = useRef(null);
 
       useEffect(() => {
@@ -123,54 +124,74 @@ export default function InterviewPrep() {
       const handleSend = async () => {
             if (!input.trim() || isTyping) return;
 
-            const userMsg = { id: messages.length, role: 'user', content: input.trim() };
+            const currentQ = questions[qIdx];
+            const userAnswer = input.trim();
+            const userMsg = { id: messages.length, role: 'user', content: userAnswer };
             setMessages(prev => [...prev, userMsg]);
             setInput('');
             setIsTyping(true);
 
-            // Simple transition logic
-            const nextIdx = qIdx + 1;
+            try {
+                  // Real-time Evaluation
+                  const evaluation = await evaluateInterviewAnswer(currentQ.question, currentQ.idealAnswerOutline, userAnswer);
+                  setEvaluations(prev => [...prev, evaluation]);
 
-            setTimeout(() => {
+                  // Add Feedback Message
+                  setMessages(prev => [...prev, {
+                        id: prev.length,
+                        role: 'bot',
+                        isFeedback: true,
+                        content: `EVALUATION: ${evaluation.score}/100\n\nFEEDBACK:\n${evaluation.feedback}\n\nMISSING POINTS:\n${evaluation.missingPoints}\n\nPRO TIP:\n${evaluation.improvedAnswer}`,
+                  }]);
+
+                  const nextIdx = qIdx + 1;
                   if (nextIdx < questions.length) {
                         const nextQ = questions[nextIdx];
-                        setQIdx(nextIdx);
-                        setMessages(prev => [...prev, {
-                              id: prev.length,
-                              role: 'bot',
-                              content: `Noted. Next question (${nextQ.type}):\n\n${nextQ.question}`,
-                              type: nextQ.type,
-                              difficulty: nextQ.difficulty
-                        }]);
+                        setTimeout(() => {
+                              setQIdx(nextIdx);
+                              setMessages(prev => [...prev, {
+                                    id: prev.length,
+                                    role: 'bot',
+                                    content: `Got it. Next question (${nextQ.type}):\n\n${nextQ.question}`,
+                                    type: nextQ.type,
+                                    difficulty: nextQ.difficulty
+                              }]);
+                              setIsTyping(false);
+                        }, 1500);
                   } else {
                         setMessages(prev => [...prev, {
                               id: prev.length,
                               role: 'bot',
-                              content: "Excellent. You've completed the mock interview! 🎉\n\nI'm now generating your performance report...",
+                              content: "Excellent. You've completed the mock interview! 🎉\n\nI'm now generating your final performance report...",
                               isSystem: true
                         }]);
+                        setIsTyping(false);
                         generateReport();
                   }
+            } catch (err) {
+                  console.error("Evaluation failed:", err);
                   setIsTyping(false);
-            }, 1000);
+            }
       };
 
       const generateReport = async () => {
             setEvaluating(true);
 
-            // Collect all Q&A pairs
-            const conversation = questions.map((q, i) => {
-                  const answer = messages.find(m => m.role === 'user' && m.id === (i * 2) + 2)?.content || 'No answer provided';
-                  return { question: q.question, answer };
-            });
-
-            // Mocking a final evaluation for now based on response
+            // Calculate real stats from evaluations
             setTimeout(() => {
+                  const totalScore = evaluations.reduce((sum, e) => sum + e.score, 0);
+                  const avgScore = Math.round(totalScore / evaluations.length);
+
+                  const strengths = evaluations.filter(e => e.score > 80).map(e => e.feedback.split('.')[0]);
+                  const weaknesses = evaluations.filter(e => e.score < 60).map(e => e.missingPoints.split('.')[0]);
+
                   setResults({
-                        score: 78,
-                        strengths: ["Strong conceptual understanding", "Good logical reasoning"],
-                        weaknesses: ["Could improve coding efficiency", "Scenario depth needed"],
-                        recommendation: "Focus on System Design patterns and Big-O optimization."
+                        score: avgScore,
+                        strengths: strengths.length > 0 ? strengths.slice(0, 3) : ["Good attempt on fundamental concepts"],
+                        weaknesses: weaknesses.length > 0 ? weaknesses.slice(0, 3) : ["Some advanced technical depth could be improved"],
+                        recommendation: avgScore > 80
+                              ? "You are ready for mid-senior roles. Focus on high-level system architecture."
+                              : "Focus on closing the gaps identified in the missing points section above."
                   });
                   setEvaluating(false);
             }, 2000);
@@ -242,7 +263,9 @@ export default function InterviewPrep() {
                                                                   </div>
                                                             )}
                                                             <div className={`px-4 py-3 rounded-2xl text-sm leading-relaxed whitespace-pre-line ${msg.role === 'bot'
-                                                                  ? 'bg-muted/50 border border-border text-foreground'
+                                                                  ? msg.isFeedback
+                                                                        ? 'bg-emerald-500/5 border border-emerald-500/20 text-foreground italic'
+                                                                        : 'bg-muted/50 border border-border text-foreground'
                                                                   : 'bg-primary text-white shadow-lg shadow-primary/20'
                                                                   }`}>
                                                                   {msg.content}

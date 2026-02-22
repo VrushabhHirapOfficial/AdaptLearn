@@ -20,6 +20,7 @@ export default function Projects() {
       const [loading, setLoading] = useState(true);
       const [startingId, setStartingId] = useState(null);
       const [targetDiff, setTargetDiff] = useState('Beginner');
+      const [isFallback, setIsFallback] = useState(false);
       const [error, setError] = useState(null);
 
       useEffect(() => {
@@ -41,6 +42,7 @@ export default function Projects() {
                         if (res.status === 'success') {
                               setAiProjects(res.projects);
                               setTargetDiff(res.targetDifficulty);
+                              setIsFallback(!!res.isFallback);
                               setError(null);
                         } else {
                               setError(res.error || "Unable to generate projects.");
@@ -92,6 +94,7 @@ export default function Projects() {
                                     <span className="text-xs font-bold text-primary uppercase tracking-widest">{targetDiff} Level</span>
                               </div>
                         </div>
+
 
                         {loading ? (
                               <div className="flex flex-col items-center justify-center py-20 bg-card border border-border rounded-3xl space-y-4">

@@ -92,7 +92,7 @@ export default function Dashboard() {
                                     ? `You have ${revisionItems.length} concepts waiting for review. Let's maximize your retention.`
                                     : "Your cognitive patterns look great. Keep up the momentum!"}
                             </p>
-                            <Link to={lastCourse ? `/courses/${lastCourse.id}?video_id=${lastCourse.videoId}` : "/courses"}>
+                            <Link to={lastCourse ? `/courses/${lastCourse.id}${lastCourse.videoId ? `?video_id=${lastCourse.videoId}` : ''}` : "/courses"}>
                                 <Button className="bg-white text-primary hover:bg-zinc-100 rounded-xl px-8 w-fit shadow-xl mt-2 font-bold">
                                     {lastCourse ? "Resume Learning" : "Start Learning"}
                                 </Button>
@@ -120,7 +120,7 @@ export default function Dashboard() {
                         </div>
                         <div className="space-y-4 flex-1">
                             {revisionItems.length > 0 ? revisionItems.map((item) => (
-                                <Link key={item.id} to={`/courses/${item.id}?video_id=${item.videoId}`} className="flex items-center justify-between group cursor-pointer">
+                                <Link key={item.id} to={`/courses/${item.id}${item.videoId ? `?video_id=${item.videoId}` : ''}`} className="flex items-center justify-between group cursor-pointer">
                                     <div className="flex items-center gap-3">
                                         <div className="w-2 h-2 rounded-full bg-amber-500" />
                                         <div className="min-w-0">

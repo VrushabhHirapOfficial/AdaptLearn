@@ -220,7 +220,7 @@ export default function MyLearning() {
                                                                   <div className="flex items-center gap-3 shrink-0 md:pl-4 md:border-l border-border/50">
                                                                         {isCompleted ? (
                                                                               <>
-                                                                                    <Link to={`/courses/${course.id}?video_id=${course.videoId}`} onClick={(e) => e.stopPropagation()}>
+                                                                                    <Link to={`/courses/${course.id}${course.videoId ? `?video_id=${course.videoId}` : ''}`} onClick={(e) => e.stopPropagation()}>
                                                                                           <Button variant="outline" className="h-8 px-3 rounded-lg text-xs font-bold gap-1.5 hover:bg-primary/10 hover:text-primary hover:border-primary/20">
                                                                                                 <Play size={12} /> Watch Video
                                                                                           </Button>
@@ -282,7 +282,7 @@ export default function MyLearning() {
                                                                               </AnimatePresence>
                                                                         </motion.div>
                                                                   ) : (
-                                                                        <Link to={`/courses/${course.id}?video_id=${course.videoId}`} className="block">
+                                                                        <Link to={`/courses/${course.id}${course.videoId ? `?video_id=${course.videoId}` : ''}`} className="block">
                                                                               <motion.div
                                                                                     whileHover={{ y: -2 }}
                                                                                     className="bg-card border border-border rounded-2xl p-5 hover:shadow-xl hover:shadow-primary/5 hover:border-primary/30 transition-all group relative overflow-hidden"

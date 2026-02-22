@@ -316,7 +316,7 @@ export default function Revision() {
                                                                   </div>
 
                                                                   <div className="flex items-center gap-3 shrink-0 ml-auto md:ml-0 mt-2 md:mt-0">
-                                                                        <Link to={`/courses/${course.id}?video_id=${course.videoId}`} onClick={(e) => e.stopPropagation()}>
+                                                                        <Link to={`/courses/${course.id}${course.videoId ? `?video_id=${course.videoId}` : ''}`} onClick={(e) => e.stopPropagation()}>
                                                                               <Button variant="outline" className="h-9 px-4 rounded-xl text-xs font-bold gap-2 hover:bg-primary/10 hover:text-primary hover:border-primary/20">
                                                                                     <Play size={14} /> Watch Video
                                                                               </Button>

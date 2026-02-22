@@ -11,7 +11,6 @@ import { useSearch } from '../../context/SearchContext';
 import { useAuth } from '../../context/AuthContext';
 import { useDailyVisit } from '../../hooks/useDailyVisit';
 import Logo from '../ui/Logo';
-import { useAuth } from '../../context/AuthContext';
 import { ref, onValue } from 'firebase/database';
 import { db } from '../../firebase/config';
 
@@ -41,8 +40,6 @@ export default function DashboardLayout({ children }) {
             const saved = localStorage.getItem('sidebarCollapsed');
             return saved ? JSON.parse(saved) : false;
       });
-
-      const { currentUser } = useAuth();
       const [revisionBadge, setRevisionBadge] = useState(0);
 
       useEffect(() => {

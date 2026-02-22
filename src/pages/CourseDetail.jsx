@@ -31,7 +31,9 @@ function formatTime(secs) {
 export default function CourseDetail() {
       const { id: courseIdParam } = useParams();
       const [searchParams] = useSearchParams();
-      const videoId = searchParams.get('video_id') || courseIdParam;
+      const videoId = (searchParams.get('video_id') && searchParams.get('video_id') !== 'undefined' && searchParams.get('video_id') !== 'null')
+            ? searchParams.get('video_id')
+            : (courseIdParam !== 'search' ? courseIdParam : null);
 
       // If playing an ad-hoc video via /courses/search, store its data under its videoId
       const courseId = courseIdParam === 'search' ? videoId : courseIdParam;
@@ -39,7 +41,7 @@ export default function CourseDetail() {
       const isRevisionMode = searchParams.get('mode') === 'revise';
       const [activeTab, setActiveTab] = useState(isRevisionMode ? 'notes' : 'transcript');
       const { currentUser } = useAuth();
-      const course = courses.find(c => c.id === courseId) || { id: courseId, title: searchParams.get('title') || 'Custom Course', category: 'General', color: 'from-primary to-blue-600' };
+      const course = courses.find(c => c.id === courseId) || { id: courseId, title: (searchParams.get('title') && searchParams.get('title') !== 'undefined') ? searchParams.get('title') : 'Custom Course', category: 'General', color: 'from-primary to-blue-600' };
 
       // Player & Sync Refs
       const playerRef = useRef(null);
@@ -235,10 +237,18 @@ export default function CourseDetail() {
 
       // 3.5 Sync videoTitle back to Firebase if it changes (e.g. from Custom Course to real title)
       useEffect(() => {
-            if (!currentUser || !courseId || videoTitle === 'Custom Course' || videoTitle === course.title) return;
+            if (!currentUser || !courseId || !videoTitle || videoTitle === 'Custom Course' || videoTitle === 'null' || videoTitle === 'undefined') return;
+
             const syncTitle = async () => {
                   try {
-                        await update(ref(db, coursePath), { title: videoTitle });
+                        const courseSnap = await get(ref(db, coursePath));
+                        if (courseSnap.exists()) {
+                              const existingData = courseSnap.val();
+                              // Only update if current title is placeholder or different
+                              if (existingData.title === 'Custom Course' || existingData.title !== videoTitle) {
+                                    await update(ref(db, coursePath), { title: videoTitle });
+                              }
+                        }
                   } catch (err) { console.error("Firebase Title Sync Error:", err); }
             };
             syncTitle();
@@ -699,7 +709,7 @@ export default function CourseDetail() {
                                           {activeTab === 'transcript' && (
                                                 <div className="space-y-2 h-[500px] overflow-y-auto pr-2 custom-scrollbar" ref={transcriptContainerRef}>
                                                       {loadingTranscript && <div className="flex flex-col items-center justify-center h-full gap-4 text-muted-foreground"><Loader2 className="animate-spin text-primary" size={32} /><p className="text-xs">Live transcription...</p></div>}
-                                                      {Array.isArray(transcriptData) && transcriptData.map((item, idx) => {
+                                                      {Array.isArray(transcriptData) ? transcriptData.map((item, idx) => {
                                                             const active = currentTime >= item.start && currentTime < (item.start + item.duration + 0.5);
                                                             return (
                                                                   <div key={idx} onClick={() => seekTo(item.start)} className={`p-3 rounded-2xl cursor-pointer transition-all border ${active ? 'active-segment border-primary/30 bg-primary/5' : 'border-transparent hover:bg-muted/30'}`}>

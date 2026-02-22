@@ -306,7 +306,7 @@ export default function CourseRecommendation() {
                                                 </div>
                                             </div>
 
-                                            <Link to={`/courses/${courseId}?video_id=${video.videoId}`}>
+                                            <Link to={`/courses/${courseId}${video.videoId ? `?video_id=${video.videoId}` : ''}`}>
                                                 <Button className="w-full rounded-xl py-2 h-9 text-xs font-bold">
                                                     Watch on YouTube
                                                 </Button>
